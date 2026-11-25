@@ -25,7 +25,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 
 	altinnatorv1alpha1 "github.com/kartverket/altinnator/api/v1alpha1"
-	"github.com/kartverket/altinnator/internal/controller"
 	"github.com/kartverket/altinnator/internal/webhook/maskinportenschemaresource"
 	// +kubebuilder:scaffold:imports
 )
@@ -159,12 +158,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err = (&controller.MaskinportenSchemaResourceReconciler{
-		Client: mgr.GetClient(),
-	}).SetupWithManager(mgr); err != nil {
-		setupLog.Error(err, "unable to create controller", "controller", "MaskinportenSchemaResource")
-		os.Exit(1)
-	}
+	// The MaskinportenSchemaResource controller is set up once Altinnator has a client for Altinn.
 	if err = maskinportenschemaresource.SetupWebhookWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create webhook", "webhook", "MaskinportenSchemaResource")
 		os.Exit(1)
