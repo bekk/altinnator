@@ -33,6 +33,7 @@ var fixedRoutes = []string{"resourcelist", "export", "search", "updated", "chang
 var (
 	ErrNotFound = errors.New("not found in Altinn")
 	ErrTaken    = errors.New("taken by another resource in Altinn")
+	ErrRejected = errors.New("rejected by Altinn")
 )
 
 type ResourceRegistry interface {
@@ -52,13 +53,38 @@ type MaskinportenSchema struct {
 	Title                 MultilingualText
 	Description           MultilingualText
 	DelegationDescription MultilingualText
+	Homepage              string
+	ContactPoints         []ContactPoint
+	Keywords              []Keyword
 	Status                string
+}
+
+type MaskinportenSchemaContent struct {
+	Scopes                []string
+	Title                 MultilingualText
+	Description           MultilingualText
+	DelegationDescription MultilingualText
+	Homepage              string
+	ContactPoints         []ContactPoint
+	Keywords              []Keyword
 }
 
 type MultilingualText struct {
 	En string `json:"en"`
 	Nb string `json:"nb"`
 	Nn string `json:"nn"`
+}
+
+type ContactPoint struct {
+	Category    string `json:"category"`
+	Email       string `json:"email"`
+	Telephone   string `json:"telephone"`
+	ContactPage string `json:"contactPage"`
+}
+
+type Keyword struct {
+	Word     string `json:"word"`
+	Language string `json:"language"`
 }
 
 type Client struct {
@@ -222,6 +248,9 @@ type resource struct {
 	Title                 MultilingualText    `json:"title"`
 	Description           MultilingualText    `json:"description"`
 	RightDescription      MultilingualText    `json:"rightDescription"`
+	Homepage              string              `json:"homepage"`
+	ContactPoints         []ContactPoint      `json:"contactPoints"`
+	Keywords              []Keyword           `json:"keywords"`
 	Status                string              `json:"status"`
 	ResourceReferences    []resourceReference `json:"resourceReferences"`
 	HasCompetentAuthority competentAuthority  `json:"hasCompetentAuthority"`
@@ -249,6 +278,9 @@ func (r *resource) toMaskinportenSchema(id string) *MaskinportenSchema {
 		Title:                 r.Title,
 		Description:           r.Description,
 		DelegationDescription: r.RightDescription,
+		Homepage:              r.Homepage,
+		ContactPoints:         r.ContactPoints,
+		Keywords:              r.Keywords,
 		Status:                r.Status,
 	}
 }
