@@ -38,3 +38,5 @@ spec:
       language: en
     - word: kartverket
       language: nb
+  # Retain, the default, leaves the resource in Altinn when this is deleted. Withdraw withdraws it for good.
+  deletionPolicy: Retain
