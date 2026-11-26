@@ -153,9 +153,20 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		return reconciler.Reconcile(context.Background(), ctrl.Request{NamespacedName: key})
 	}
 
+	withdrawOnDelete := func() {
+		resource.Spec.DeletionPolicy = altinnatorv1alpha1.DeletionPolicyWithdraw
+	}
+
 	markDeleting := func() {
+		withdrawOnDelete()
 		resource.Finalizers = []string{"altinnator.kartverket.no/withdraw"}
 		resource.DeletionTimestamp = &metav1.Time{Time: time.Now()}
+	}
+
+	savedFinalizers := func() []string {
+		saved := new(altinnatorv1alpha1.MaskinportenSchemaResource)
+		Expect(kubeClient.Get(context.Background(), key, saved)).To(Succeed())
+		return saved.Finalizers
 	}
 
 	isGone := func() bool {
@@ -173,27 +184,47 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		return meta.FindStatusCondition(saved().Status.Conditions, "Ready")
 	}
 
-	It("adds the finalizer before it changes anything in Altinn", func() {
+	It("adds the finalizer before it changes anything in Altinn when deletion is to withdraw the resource", func() {
+		withdrawOnDelete()
+
 		_, err := reconcile()
 
 		Expect(err).NotTo(HaveOccurred())
-		saved := new(altinnatorv1alpha1.MaskinportenSchemaResource)
-		Expect(kubeClient.Get(context.Background(), key, saved)).To(Succeed())
-		Expect(saved.Finalizers).To(Equal([]string{"altinnator.kartverket.no/withdraw"}))
+		Expect(savedFinalizers()).To(Equal([]string{"altinnator.kartverket.no/withdraw"}))
 	})
 
 	It("keeps a single finalizer when it is already there", func() {
+		withdrawOnDelete()
 		resource.Finalizers = []string{"altinnator.kartverket.no/withdraw"}
 
 		_, err := reconcile()
 
 		Expect(err).NotTo(HaveOccurred())
-		saved := new(altinnatorv1alpha1.MaskinportenSchemaResource)
-		Expect(kubeClient.Get(context.Background(), key, saved)).To(Succeed())
-		Expect(saved.Finalizers).To(Equal([]string{"altinnator.kartverket.no/withdraw"}))
+		Expect(savedFinalizers()).To(Equal([]string{"altinnator.kartverket.no/withdraw"}))
+	})
+
+	It("adds no finalizer when deletion is to retain the resource in Altinn", func() {
+		resource.Spec.DeletionPolicy = altinnatorv1alpha1.DeletionPolicyRetain
+
+		_, err := reconcile()
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(savedFinalizers()).To(BeEmpty())
+		Expect(registry.created).To(HaveLen(1))
+	})
+
+	It("removes the finalizer when the deletionPolicy changes to Retain", func() {
+		resource.Spec.DeletionPolicy = altinnatorv1alpha1.DeletionPolicyRetain
+		resource.Finalizers = []string{"altinnator.kartverket.no/withdraw"}
+
+		_, err := reconcile()
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(savedFinalizers()).To(BeEmpty())
 	})
 
 	It("does not touch Altinn when the finalizer cannot be added", func() {
+		withdrawOnDelete()
 		interceptors.Update = func(
 			context.Context, client.WithWatch, client.Object, ...client.UpdateOption,
 		) error {
@@ -254,10 +285,20 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		_, err := reconcile()
 
 		Expect(err).To(MatchError(ContainSubstring("responded 503")))
-		saved := new(altinnatorv1alpha1.MaskinportenSchemaResource)
-		Expect(kubeClient.Get(context.Background(), key, saved)).To(Succeed())
-		Expect(saved.Finalizers).To(ContainElement("altinnator.kartverket.no/withdraw"))
+		Expect(savedFinalizers()).To(ContainElement("altinnator.kartverket.no/withdraw"))
 	})
+
+	It("leaves the resource in Altinn and lets the MaskinportenSchemaResource go when the deletionPolicy is Retain",
+		func() {
+			markDeleting()
+			resource.Spec.DeletionPolicy = altinnatorv1alpha1.DeletionPolicyRetain
+
+			_, err := reconcile()
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(registry.withdrawn).To(BeEmpty())
+			Expect(isGone()).To(BeTrue())
+		})
 
 	DescribeTable("lets the MaskinportenSchemaResource go when Altinn has nothing of ours to withdraw",
 		func(withdrawErr error) {
@@ -275,7 +316,7 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 			fmt.Errorf("resource acme-example-api: %w", altinn.ErrTaken)),
 	)
 
-	It("only withdraws a MaskinportenSchemaResource that is being deleted", func() {
+	It("does not sync a MaskinportenSchemaResource that is being deleted", func() {
 		markDeleting()
 		registry.inAltinn = sameAsSpec()
 		registry.inAltinn.Title.Nb = "Gammel tittel"
