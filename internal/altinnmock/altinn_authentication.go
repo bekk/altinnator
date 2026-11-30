@@ -63,6 +63,12 @@ func maskinportenClaims(token string) (map[string]any, bool) {
 	if len(parts) != 3 {
 		return nil, false
 	}
+	if _, err := decodeJSON(parts[0]); err != nil {
+		return nil, false
+	}
+	if _, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(parts[2], "=")); err != nil {
+		return nil, false
+	}
 	claims, err := decodeJSON(parts[1])
 	if err != nil {
 		return nil, false

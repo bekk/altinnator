@@ -2,6 +2,7 @@ package altinnmock_test
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -45,9 +46,19 @@ var _ = Describe("Altinn's token exchange", func() {
 		Entry("no token", map[string]string{}),
 		Entry("an empty token", map[string]string{"Authorization": "Bearer "}),
 		Entry("a token that is not a JWT", map[string]string{"Authorization": "Bearer not-a-jwt"}),
+		Entry("a token whose header is not JSON", map[string]string{"Authorization": "Bearer " +
+			withPart(maskinportenToken(), 0, "bm90LWpzb24")}),
+		Entry("a token whose signature is not base64url", map[string]string{"Authorization": "Bearer " +
+			withPart(maskinportenToken(), 2, "not+base64/")}),
 		Entry("an expired token", map[string]string{"Authorization": "Bearer " + maskinportenToken(
 			func(c maskinportenClaims) { c["exp"] = time.Now().Add(-time.Minute).Unix() })}),
 		Entry("a token without exp", map[string]string{"Authorization": "Bearer " + maskinportenToken(
 			func(c maskinportenClaims) { delete(c, "exp") })}),
 	)
 })
+
+func withPart(jwt string, index int, part string) string {
+	parts := strings.Split(jwt, ".")
+	parts[index] = part
+	return strings.Join(parts, ".")
+}
