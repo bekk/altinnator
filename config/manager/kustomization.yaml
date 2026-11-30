@@ -9,7 +9,6 @@ resources:
 - base/serviceaccount.yaml
 - base/webhook-certificate.yaml
 - base/webhook-issuer.yaml
-- ../webhook
 
 images:
 - name: controller

@@ -126,6 +126,8 @@ run = [
   img="${IMG:-altinnator:latest}"
   (cd config/manager && kustomize edit set image controller="$img")
   kind load docker-image "$img" --name "$KIND_CLUSTER_NAME"
+  webhook="$(kustomize build config/webhook)"
+  echo "$webhook" | kubectl apply --context "$KUBECONTEXT" -f -
   out="$(kustomize build config/manager | kubectl apply --context "$KUBECONTEXT" -f -)"
   echo "$out"
   # The image tag is constant (imagePullPolicy: Never), so an unchanged Deployment won't pick up a rebuilt image.
@@ -143,6 +145,8 @@ run = [
 description = "Undeploy altinnator and its resources from the kind cluster."
 usage = 'flag "--ignore-not-found" help="Ignore resource not found errors during deletion"'
 run = '''
+webhook="$(kustomize build config/webhook)"
+echo "$webhook" | kubectl delete --context "$KUBECONTEXT" --ignore-not-found="${usage_ignore_not_found:-false}" -f -
 manifests="$(kustomize build config/manager)"
 echo "$manifests" | kubectl delete --context "$KUBECONTEXT" --ignore-not-found="${usage_ignore_not_found:-false}" -f -
 '''
