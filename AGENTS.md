@@ -13,6 +13,7 @@ test and lint it.
   Altinnator fill in what is the same for every resource.
 - Every `MaskinportenSchemaResource` gets the same fixed policy. Policies for `GenericAccessResource` are not decided
   yet.
+- A webhook refuses a new `MaskinportenSchemaResource` whose `resourceId` another one in the cluster uses.
 
 ## Altinn
 

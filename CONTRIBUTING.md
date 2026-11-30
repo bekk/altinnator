@@ -42,6 +42,9 @@ mise run dev:run            # run the controller locally, with the pinned tools 
 mise run dev:run
 ```
 
+- Both run without the webhook (`ENABLE_WEBHOOKS=false`), since its certificate only exists in the cluster. Run
+  Altinnator in the local cluster to try it.
+
 ### Run the Altinn mock and Texas
 
 [compose.yaml](compose.yaml) runs the Altinn mock on `localhost:8090` and Texas on `localhost:3000`, where Texas gets
@@ -53,7 +56,8 @@ docker compose up --build
 
 ### Run in the local cluster
 
-- Builds the image, loads it into Kind, applies resources and waits for readiness:
+- Installs cert-manager, which gives the webhook its certificate, then builds the image, loads it into Kind, applies
+  resources and waits for readiness:
 
 ```bash
 mise run deploy
@@ -93,8 +97,8 @@ mise run test
   Docker Desktop on its own. With Colima, set
   `DOCKER_HOST=unix://$HOME/.colima/default/docker.sock` and `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
 
-- End-to-end tests use [Chainsaw](https://kyverno.github.io/chainsaw/). They need the controller running
-  (`mise run dev:run`, IDE, or `mise run deploy`):
+- End-to-end tests use [Chainsaw](https://kyverno.github.io/chainsaw/). They need Altinnator running in the local
+  cluster (`mise run deploy`), where the webhook runs too:
 
 ```bash
 mise run chainsaw:test-all
