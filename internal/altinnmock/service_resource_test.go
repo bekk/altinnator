@@ -51,11 +51,17 @@ var _ = Describe("Altinn's checks of a resource", func() {
 		Expect(create(body).status).To(Equal(http.StatusCreated))
 	})
 
-	It("refuses an organisation number that is not 9 digits", func() {
+	It("refuses an organisation number that is not 9 digits, also from TTD, which may leave it out", func() {
 		answer := create(resource("kv-test", ownedBy("97104023", "kv")))
+		fromTTD := create(resource("kv-test", ownedBy("97104023", "ttd")))
+		withoutNumber := create(resource("kv-test", ownedBy("", "ttd")))
 
 		Expect(answer.status).To(Equal(http.StatusBadRequest))
 		Expect(answer.errors()).To(HaveKey("HasCompetentAuthority.Organization"))
+		Expect(fromTTD.status).To(Equal(http.StatusBadRequest))
+		Expect(fromTTD.errors()).To(HaveKey("HasCompetentAuthority.Organization"))
+		// It passes Altinn's checks, so only the check of who may write refuses it
+		Expect(withoutNumber.status).To(Equal(http.StatusForbidden))
 	})
 
 	It("checks the resource before it forbids another organisation's", func() {
