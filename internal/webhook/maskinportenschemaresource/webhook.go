@@ -40,8 +40,7 @@ func (v *Validator) ValidateCreate(
 	}
 	for _, other := range resources.Items {
 		if other.Spec.ResourceID == resource.Spec.ResourceID {
-			return nil, fmt.Errorf("resourceId %s is already used by MaskinportenSchemaResource %s/%s",
-				resource.Spec.ResourceID, other.Namespace, other.Name)
+			return nil, fmt.Errorf("resourceId %s is already used", resource.Spec.ResourceID)
 		}
 	}
 	return nil, nil

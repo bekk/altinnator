@@ -39,14 +39,14 @@ func create(resource client.Object) error {
 }
 
 var _ = Describe("MaskinportenSchemaResource webhook", func() {
-	It("refuses a resource whose resourceId another resource uses, also in another namespace", func() {
+	It("refuses a resource whose resourceId another resource uses, also in another namespace, without naming it", func() {
 		first, second := newNamespace(), newNamespace()
 		Expect(create(newResource(first, "kv-api", "kv-taken-api"))).To(Succeed())
 
 		err := create(newResource(second, "kv-api", "kv-taken-api"))
 
-		Expect(err).To(MatchError(ContainSubstring(
-			"resourceId kv-taken-api is already used by MaskinportenSchemaResource " + first + "/kv-api")))
+		Expect(err).To(MatchError(ContainSubstring("resourceId kv-taken-api is already used")))
+		Expect(err).NotTo(MatchError(ContainSubstring(first)))
 	})
 
 	It("accepts a resource whose resourceId no other resource uses", func() {
