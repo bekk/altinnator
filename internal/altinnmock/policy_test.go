@@ -94,6 +94,10 @@ var _ = Describe("Setting a policy", func() {
 			Expect(upload("kv-test", policy).status).To(Equal(http.StatusInternalServerError))
 		},
 		Entry("not XML", func() *string { s := "not xml"; return &s }()),
+		Entry("a policy without its own Target", func() *string {
+			s := strings.Replace(*policy(rule("kv-test")), "<xacml:Target/>", "", 1)
+			return &s
+		}()),
 		Entry("a policy without rules", policy()),
 		Entry("a rule without RuleId", policy(ruleWith(`Effect="Permit"`, "kv-test"))),
 		Entry("a rule without Effect", policy(ruleWith(`RuleId="rule"`, "kv-test"))),

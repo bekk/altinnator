@@ -65,7 +65,8 @@ func rulesOf(policy []byte) ([]*element, error) {
 		return nil, err
 	}
 	if root.namespace != xacmlNamespace || root.name != "Policy" ||
-		root.attributes["PolicyId"] == "" || root.attributes["RuleCombiningAlgId"] == "" {
+		root.attributes["PolicyId"] == "" || root.attributes["RuleCombiningAlgId"] == "" ||
+		len(root.childrenNamed("Target")) == 0 {
 		return nil, errUnreadablePolicy
 	}
 	rules := root.childrenNamed("Rule")
