@@ -47,6 +47,11 @@ func policy(rules ...string) *string {
 	return &document
 }
 
+func changed(old, replacement string) *string {
+	document := strings.Replace(*policy(rule("kv-test")), old, replacement, 1)
+	return &document
+}
+
 func upload(id string, policy *string) response {
 	return uploadPolicy(http.MethodPost, id, policy, altinnToken(writeScope))
 }
@@ -94,10 +99,7 @@ var _ = Describe("Setting a policy", func() {
 			Expect(upload("kv-test", policy).status).To(Equal(http.StatusInternalServerError))
 		},
 		Entry("not XML", func() *string { s := "not xml"; return &s }()),
-		Entry("a policy without its own Target", func() *string {
-			s := strings.Replace(*policy(rule("kv-test")), "<xacml:Target/>", "", 1)
-			return &s
-		}()),
+		Entry("a policy without its own Target", changed("<xacml:Target/>", "")),
 		Entry("a policy without rules", policy()),
 		Entry("a rule without RuleId", policy(ruleWith(`Effect="Permit"`, "kv-test"))),
 		Entry("a rule without Effect", policy(ruleWith(`RuleId="rule"`, "kv-test"))),
@@ -105,6 +107,11 @@ var _ = Describe("Setting a policy", func() {
 		Entry("an AllOf without a Match", policy(`<xacml:Rule RuleId="rule" Effect="Permit">`+target("")+`</xacml:Rule>`)),
 		Entry("an AnyOf without an AllOf", policy(
 			`<xacml:Rule RuleId="rule" Effect="Permit"><xacml:Target><xacml:AnyOf/></xacml:Target></xacml:Rule>`)),
+		Entry("a Match without MatchId", changed(` MatchId="urn:oasis:names:tc:xacml:1.0:function:string-equal"`, "")),
+		Entry("a value without DataType", changed(`AttributeValue DataType="http://www.w3.org/2001/XMLSchema#string"`, "AttributeValue")),
+		Entry("a designator without Category", changed(` Category="urn:oasis:names:tc:xacml:3.0:attribute-category:resource"`, "")),
+		Entry("a designator without MustBePresent", changed(` MustBePresent="false"`, "")),
+		Entry("a MustBePresent that is not a boolean", changed(`MustBePresent="false"`, `MustBePresent="no"`)),
 	)
 
 	It("refuses a request without a file, or for an unknown resource", func() {
