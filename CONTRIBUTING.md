@@ -97,8 +97,8 @@ mise run test
   Docker Desktop on its own. With Colima, set
   `DOCKER_HOST=unix://$HOME/.colima/default/docker.sock` and `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
 
-- End-to-end tests use [Chainsaw](https://kyverno.github.io/chainsaw/). They need Altinnator running in the local
-  cluster (`mise run deploy`), where the webhook runs too:
+- End-to-end tests use [Chainsaw](https://kyverno.github.io/chainsaw/). They need the controller running
+  (`mise run dev:run`, IDE, or `mise run deploy`):
 
 ```bash
 mise run chainsaw:test-all

@@ -256,6 +256,24 @@ run = [
   ''',
 ]
 
+[tasks."check:running-or-deployed"]
+description = "Ensure altinnator is running on host OR deployed in cluster, but not both."
+run = '''
+lsof -nP -iTCP:8081 -sTCP:LISTEN >/dev/null 2>&1 && running=1 || running=0
+mise run -q check:deployed-healthy >/dev/null 2>&1 && deployed=1 || deployed=0
+if [ "$running" = "1" ] && [ "$deployed" = "1" ]; then
+  echo "❌ altinnator is both running on the host AND deployed in the cluster. Stop one before continuing."
+  exit 1
+fi
+if [ "$running" = "0" ] && [ "$deployed" = "0" ]; then
+  echo "❌ altinnator is neither running on the host nor deployed in the cluster."
+  echo "   Start it in your IDE / with 'mise run dev:run', or deploy it with 'mise run deploy'."
+  exit 1
+fi
+if [ "$running" = "1" ]; then echo "✅ altinnator is running on the host."; fi
+if [ "$deployed" = "1" ]; then echo "✅ altinnator is deployed an running in the local cluster."; fi
+'''
+
 # ---------------------------------------------------------------------------
 # Testing
 # ---------------------------------------------------------------------------
@@ -285,7 +303,7 @@ run = [
 description = "Run all chainsaw tests in parallel."
 run = [
   { task = "cluster:local" },
-  { task = "check:deployed-healthy" },
+  { task = "check:running-or-deployed" },
   "./scripts/chainsaw-test-all.sh",
 ]
 
@@ -294,6 +312,6 @@ description = "Run a specific chainsaw test, e.g. 'mise run chainsaw:test-single
 usage = 'arg "<dir>" help="Chainsaw test directory"'
 run = [
   { task = "cluster:local" },
-  { task = "check:deployed-healthy" },
+  { task = "check:running-or-deployed" },
   './scripts/chainsaw-test-single.sh -d "$usage_dir"',
 ]
