@@ -37,6 +37,7 @@ cover.out
 # env file
 bin/
 .idea/
+webhook-certs/
 
 # Symlink to the mise-installed Go SDK (created by mise postinstall hook)
 .goroot

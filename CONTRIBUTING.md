@@ -42,8 +42,8 @@ mise run dev:run            # run the controller locally, with the pinned tools 
 mise run dev:run
 ```
 
-- Both run without the webhook (`ENABLE_WEBHOOKS=false`), since its certificate only exists in the cluster. Run
-  Altinnator in the local cluster to try it.
+- Both run the webhook too. They install cert-manager and `config/webhook-local`, which makes Kubernetes call the
+  webhook on your host through `host.docker.internal`, and copy its certificate to `webhook-certs/`.
 
 ### Run the Altinn mock and Texas
 

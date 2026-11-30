@@ -1,0 +1,18 @@
+# The webhook configuration for Altinnator running on your host: Kubernetes calls it through host.docker.internal
+# instead of the Service in the cluster
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- ../webhook
+- webhook-certificate.yaml
+- webhook-issuer.yaml
+
+patches:
+- target:
+    kind: ValidatingWebhookConfiguration
+  patch: |-
+    - op: remove
+      path: /webhooks/0/clientConfig/service
+    - op: add
+      path: /webhooks/0/clientConfig/url
+      value: https://host.docker.internal:9443/validate-altinnator-kartverket-no-v1alpha1-maskinportenschemaresource

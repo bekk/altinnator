@@ -36,13 +36,14 @@ description = "Run altinnator from your host."
 run = [
   { task = "cluster:local" },
   { task = "check:not-deployed" },
+  { task = "webhook:local" },
   '''
   # Not sourced as shell: values are taken literally, as kustomize does for the cluster.
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in ''|'#'*) continue ;; esac
     export "$line"
   done < config/manager/base/.env
-  ENABLE_WEBHOOKS=false go run ./cmd/main.go
+  go run ./cmd/main.go -webhook-cert-path=./webhook-certs
   ''',
 ]
 
@@ -226,6 +227,22 @@ else
 fi
 kubectl --context "$KUBECONTEXT" -n cert-manager wait deployment --all --for=condition=Available --timeout=120s
 '''
+
+[tasks."webhook:local"]
+description = "Point the webhook at Altinnator on your host, and copy its certificate to webhook-certs."
+run = [
+  { task = "cluster:cert-manager" },
+  '''
+  webhook="$(kustomize build config/webhook-local)"
+  echo "$webhook" | kubectl apply --context "$KUBECONTEXT" -f -
+  kubectl wait certificate/webhook-cert -n altinnator-system --for=condition=Ready --timeout=60s --context "$KUBECONTEXT"
+  mkdir -p webhook-certs
+  kubectl get secret webhook-server-cert -n altinnator-system --context "$KUBECONTEXT" \
+    -o jsonpath='{.data.tls\.crt}' | base64 --decode > webhook-certs/tls.crt
+  kubectl get secret webhook-server-cert -n altinnator-system --context "$KUBECONTEXT" \
+    -o jsonpath='{.data.tls\.key}' | base64 --decode > webhook-certs/tls.key
+  ''',
+]
 
 [tasks."cluster:clean"]
 description = "Clean up local environment by deleting the kind cluster."
