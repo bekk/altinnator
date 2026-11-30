@@ -2,9 +2,11 @@ package maskinportenschemaresource
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	altinnatorv1alpha1 "github.com/kartverket/altinnator/api/v1alpha1"
+	"github.com/kartverket/altinnator/pkg/log"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
@@ -32,7 +34,9 @@ func (v *Validator) ValidateCreate(
 ) (admission.Warnings, error) {
 	var resources altinnatorv1alpha1.MaskinportenSchemaResourceList
 	if err := v.reader.List(ctx, &resources); err != nil {
-		return nil, fmt.Errorf("listing MaskinportenSchemaResources: %w", err)
+		logger := log.GetLogger(ctx)
+		logger.Error(err, "failed to list MaskinportenSchemaResources")
+		return nil, errors.New("could not check whether the resourceId is already used, try again")
 	}
 	for _, other := range resources.Items {
 		if other.Spec.ResourceID == resource.Spec.ResourceID {
