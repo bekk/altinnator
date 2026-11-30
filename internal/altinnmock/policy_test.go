@@ -100,6 +100,7 @@ var _ = Describe("Setting a policy", func() {
 		},
 		Entry("not XML", func() *string { s := "not xml"; return &s }()),
 		Entry("a policy without its own Target", changed("<xacml:Target/>", "")),
+		Entry("another element before the policy", changed("<xacml:Policy ", "<Unexpected/><xacml:Policy ")),
 		Entry("a policy without rules", policy()),
 		Entry("a rule without RuleId", policy(ruleWith(`Effect="Permit"`, "kv-test"))),
 		Entry("a rule without Effect", policy(ruleWith(`RuleId="rule"`, "kv-test"))),

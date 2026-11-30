@@ -150,6 +150,9 @@ func parse(document []byte) (*element, error) {
 				}
 			}
 			if len(open) == 0 {
+				if root != nil {
+					return nil, errUnreadablePolicy
+				}
 				root = e
 			} else {
 				parent := open[len(open)-1]
