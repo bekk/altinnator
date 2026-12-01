@@ -76,7 +76,7 @@ func (r *MaskinportenSchemaResourceReconciler) SetupWithManager(mgr ctrl.Manager
 		Complete(r)
 }
 
-// +kubebuilder:rbac:groups=altinnator.kartverket.no,resources=maskinportenschemaresources,verbs=get;list;watch;update
+// +kubebuilder:rbac:groups=altinnator.kartverket.no,resources=maskinportenschemaresources,verbs=get;list;watch;update;patch
 // +kubebuilder:rbac:groups=altinnator.kartverket.no,resources=maskinportenschemaresources/finalizers,verbs=update
 // +kubebuilder:rbac:groups=altinnator.kartverket.no,resources=maskinportenschemaresources/status,verbs=get;update;patch
 
@@ -177,8 +177,8 @@ func (r *MaskinportenSchemaResourceReconciler) setFinalizer(
 }
 
 // withdraw withdraws the resource in Altinn when the deletionPolicy says so, since Altinn does not allow deleting it,
-// and then lets the MaskinportenSchemaResource go. It returns an error, and keeps the finalizer, when trying again may
-// help.
+// and then lets the MaskinportenSchemaResource go. It keeps the finalizer when withdrawing fails, and returns an error
+// only when trying again may help.
 func (r *MaskinportenSchemaResourceReconciler) withdraw(
 	ctx context.Context,
 	resource *altinnatorv1alpha1.MaskinportenSchemaResource,
@@ -191,8 +191,24 @@ func (r *MaskinportenSchemaResourceReconciler) withdraw(
 		err := r.Registry.WithdrawMaskinportenSchema(ctx, resource.Spec.ResourceID)
 		// There is nothing of ours to withdraw, and keeping the finalizer would stop the MaskinportenSchemaResource
 		// from ever being deleted
-		if err != nil && !errors.Is(err, altinn.ErrNotFound) && !errors.Is(err, altinn.ErrTaken) {
-			return fmt.Errorf("failed to withdraw resource %s in Altinn: %w", resource.Spec.ResourceID, err)
+		if errors.Is(err, altinn.ErrNotFound) || errors.Is(err, altinn.ErrTaken) {
+			err = nil
+		}
+		if err != nil {
+			err = fmt.Errorf("failed to withdraw resource %s in Altinn: %w", resource.Spec.ResourceID, err)
+			meta.SetStatusCondition(&resource.Status.Conditions, metav1.Condition{
+				Type:               readyCondition,
+				Status:             metav1.ConditionFalse,
+				Reason:             "WithdrawFailed",
+				Message:            err.Error(),
+				ObservedGeneration: resource.Generation,
+			})
+			updateErr := r.Status().Update(ctx, resource)
+			// Altinn rejects the same withdrawal every time. A new spec, such as deletionPolicy Retain, tries again.
+			if errors.Is(err, altinn.ErrRejected) {
+				return updateErr
+			}
+			return errors.Join(err, updateErr)
 		}
 	}
 	controllerutil.RemoveFinalizer(resource, withdrawFinalizer)

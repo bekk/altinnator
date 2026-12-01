@@ -11,7 +11,8 @@ test and lint it.
   SKIP.
 - Deleting the custom resource leaves the resource in Altinn, since a team may move it or stop using Altinnator. With
   `deletionPolicy: Withdraw` it withdraws the resource instead; a finalizer, there only with `Withdraw`, keeps the
-  custom resource until that has worked.
+  custom resource until that has worked. A withdrawal Altinn rejects is not retried until the spec changes, and
+  setting `deletionPolicy: Retain` lets the custom resource go.
 - The spec stays close to Altinn's API. Leave out, or make optional, what a team doesn't need to set, and let
   Altinnator fill in what is the same for every resource.
 - The custom resource is the source of truth for the fields it has: Altinnator reads the resource from Altinn and
