@@ -38,7 +38,7 @@ files in `config/manager/base` hold the configuration:
 - `.env` becomes the ConfigMap `altinnator-env`, Altinnator's configuration. `ALTINNATOR_ALTINN_PLATFORM_BASE_URL`
   is where Altinnator reaches Altinn: the Altinn mock from [compose.yaml](compose.yaml) on `http://localhost:8090`.
   In kind, `localhost` is the pod itself, so `deployment.yaml` sets it to `http://host.docker.internal:8090`, Docker
-  Desktop's name for your host. Run `docker compose up --build` for kind too.
+  Desktop's name for your host. Run `mise run compose:up` for kind too.
 - `texas.env` becomes the ConfigMap `altinnator-texas`, Texas's settings that are not secret: the Maskinporten client
   ID, and where Texas finds Maskinporten, which locally is the Altinn mock.
 - `maskinporten.env` becomes the Secret `altinnator-maskinporten`, which only Texas reads. It holds the Maskinporten
@@ -63,10 +63,12 @@ mise run dev:run
 ### Run the Altinn mock and Texas
 
 [compose.yaml](compose.yaml) runs the Altinn mock on `localhost:8090` and Texas on `localhost:3000`, where Texas gets
-its Maskinporten tokens from the mock:
+its Maskinporten tokens from the mock. The Texas image is pinned once, in `config/manager/kustomization.yaml`, and the
+task passes it to Compose:
 
 ```bash
-docker compose up --build
+mise run compose:up     # stop with Ctrl+C
+mise run compose:down   # remove the containers
 ```
 
 ### Run in the local cluster

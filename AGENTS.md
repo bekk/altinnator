@@ -33,6 +33,8 @@ Check it rather than Altinn Studio when it matters how Altinn behaves.
   Altinn behaves differently. It also plays Maskinporten for Texas (`/token`, `/jwk` and its well-known metadata),
   with tokens that have no signature. `cmd/altinnmock` serves it on port 8090, and `compose.yaml` runs it with Texas
   for local runs. In tests, `internal/texastest` starts Texas in Docker against it.
+- The Texas image is pinned once, by tag and digest, in `config/manager/kustomization.yaml`. `internal/texastest` and
+  `mise run compose:up` read it from there, so bump it only there.
 
 ## Conventions
 

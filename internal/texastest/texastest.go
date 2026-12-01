@@ -9,19 +9,28 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/big"
 	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strconv"
 
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
+	"sigs.k8s.io/yaml"
 )
 
-const image = "ghcr.io/nais/texas:2026-11-05-083041-a994632@sha256:f2476eba671fc289a1268feef5c5a1fbe6fc0a266ec9f990038d059aa90ce678"
+const imageName = "ghcr.io/nais/texas"
 
 // Start runs Texas against the Altinn mock at mockURL, which must listen on the host, and returns Texas's base URL and a
 // function that stops it.
 func Start(ctx context.Context, mockURL string) (string, func() error, error) {
+	image, err := pinnedImage()
+	if err != nil {
+		return "", nil, err
+	}
 	mock, err := url.Parse(mockURL)
 	if err != nil {
 		return "", nil, err
@@ -58,6 +67,32 @@ func Start(ctx context.Context, mockURL string) (string, func() error, error) {
 		return "", nil, errors.Join(err, stop())
 	}
 	return address, stop, nil
+}
+
+// The Texas image is pinned once for the project, in the kustomization that deploys it, so tests run the same Texas
+func pinnedImage() (string, error) {
+	_, source, _, _ := runtime.Caller(0)
+	path := filepath.Join(filepath.Dir(source), "..", "..", "config", "manager", "kustomization.yaml")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	var kustomization struct {
+		Images []struct {
+			Name   string `json:"name"`
+			NewTag string `json:"newTag"`
+			Digest string `json:"digest"`
+		} `json:"images"`
+	}
+	if err := yaml.Unmarshal(raw, &kustomization); err != nil {
+		return "", fmt.Errorf("reading %s: %w", path, err)
+	}
+	for _, image := range kustomization.Images {
+		if image.Name == imageName && image.NewTag != "" && image.Digest != "" {
+			return image.Name + ":" + image.NewTag + "@" + image.Digest, nil
+		}
+	}
+	return "", fmt.Errorf("%s pins no tag and digest for %s", path, imageName)
 }
 
 // Texas signs its grants with the client's private key, given as a JWK. The mock does not check the signature, so any

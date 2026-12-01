@@ -9,7 +9,7 @@ services:
       - "8090:8090"
 
   texas:
-    image: ghcr.io/nais/texas:2026-11-05-083041-a994632@sha256:f2476eba671fc289a1268feef5c5a1fbe6fc0a266ec9f990038d059aa90ce678
+    image: ${TEXAS_IMAGE:?start the mock and Texas with mise run compose:up, which sets TEXAS_IMAGE}
     depends_on:
       - altinn-mock
     # Texas fetches the mock's metadata and keys when it starts, and gives up if the mock is not up yet
