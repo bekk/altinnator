@@ -44,6 +44,7 @@ type ResourceRegistry interface {
 	UpdateMaskinportenSchema(ctx context.Context, id string, content MaskinportenSchemaContent) error
 	WithdrawMaskinportenSchema(ctx context.Context, id string) error
 
+	HasMaskinportenSchemaPolicy(ctx context.Context, id string) (bool, error)
 	SetMaskinportenSchemaPolicy(ctx context.Context, id string) error
 }
 
@@ -164,6 +165,46 @@ func (c *Client) CreateMaskinportenSchema(ctx context.Context, id string, conten
 		return fmt.Errorf("creating resource %s in Altinn: %w", id, err)
 	}
 	return nil
+}
+
+// HasMaskinportenSchemaPolicy reports whether the resource has the policy SetMaskinportenSchemaPolicy gives it, and
+// false when Altinn has no policy for the id.
+func (c *Client) HasMaskinportenSchemaPolicy(ctx context.Context, id string) (bool, error) {
+	if err := checkID(id); err != nil {
+		return false, err
+	}
+
+	policyURL, err := url.JoinPath(c.baseURL, resourcePath, id, "policy")
+	if err != nil {
+		return false, fmt.Errorf("building the policy URL of resource %s: %w", id, err)
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, policyURL, nil)
+	if err != nil {
+		return false, fmt.Errorf("building the request for the policy of resource %s: %w", id, err)
+	}
+
+	response, err := c.httpClient.Do(request)
+	if err != nil {
+		return false, fmt.Errorf("getting the policy of resource %s from Altinn: %w", id, err)
+	}
+	defer func() { _ = response.Body.Close() }()
+
+	switch response.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		return false, nil
+	default:
+		answer, _ := io.ReadAll(io.LimitReader(response.Body, maxAnswer))
+		return false, fmt.Errorf("getting the policy of resource %s from Altinn: %s",
+			id, responded(response.StatusCode, answer))
+	}
+
+	policy, err := io.ReadAll(response.Body)
+	if err != nil {
+		return false, fmt.Errorf("reading the policy of resource %s from Altinn: %w", id, err)
+	}
+	// Altinn returns the file as it was sent, so a policy from SetMaskinportenSchemaPolicy matches exactly
+	return string(policy) == maskinportenSchemaPolicy(id), nil
 }
 
 // SetMaskinportenSchemaPolicy gives the MaskinportenSchema the policy every MaskinportenSchema gets, in place of any
