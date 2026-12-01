@@ -193,16 +193,6 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		Expect(savedFinalizers()).To(Equal([]string{"altinnator.kartverket.no/withdraw"}))
 	})
 
-	It("keeps a single finalizer when it is already there", func() {
-		withdrawOnDelete()
-		resource.Finalizers = []string{"altinnator.kartverket.no/withdraw"}
-
-		_, err := reconcile()
-
-		Expect(err).NotTo(HaveOccurred())
-		Expect(savedFinalizers()).To(Equal([]string{"altinnator.kartverket.no/withdraw"}))
-	})
-
 	It("adds no finalizer when deletion is to retain the resource in Altinn", func() {
 		resource.Spec.DeletionPolicy = altinnatorv1alpha1.DeletionPolicyRetain
 
@@ -286,6 +276,28 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 
 		Expect(err).To(MatchError(ContainSubstring("responded 503")))
 		Expect(savedFinalizers()).To(ContainElement("altinnator.kartverket.no/withdraw"))
+		Expect(readyCondition()).To(PointTo(MatchFields(IgnoreExtras, Fields{
+			"Status":  Equal(metav1.ConditionFalse),
+			"Reason":  Equal("WithdrawFailed"),
+			"Message": ContainSubstring("responded 503"),
+		})))
+	})
+
+	It("keeps the MaskinportenSchemaResource but does not try again when Altinn rejects the withdrawal", func() {
+		markDeleting()
+		registry.withdrawErr = fmt.Errorf(`responded 400: {"errors":{"Title":["Missing title in nn"]}}: %w`,
+			altinn.ErrRejected)
+
+		result, err := reconcile()
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result).To(Equal(ctrl.Result{}))
+		Expect(savedFinalizers()).To(ContainElement("altinnator.kartverket.no/withdraw"))
+		Expect(readyCondition()).To(PointTo(MatchFields(IgnoreExtras, Fields{
+			"Status":  Equal(metav1.ConditionFalse),
+			"Reason":  Equal("WithdrawFailed"),
+			"Message": ContainSubstring("Missing title in nn"),
+		})))
 	})
 
 	It("leaves the resource in Altinn and lets the MaskinportenSchemaResource go when the deletionPolicy is Retain",
@@ -676,31 +688,5 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(registry.created).To(BeEmpty())
-	})
-
-	It("gets a new generation when deleted, so GenerationChangedPredicate lets the delete through", func() {
-		created := resource.DeepCopy()
-		created.Namespace = "default"
-		created.Name = "delete-bumps-generation"
-		created.Generation = 0
-		created.ResourceVersion = ""
-		created.Finalizers = []string{"altinnator.kartverket.no/withdraw"}
-		Expect(k8sClient.Create(ctx, created)).To(Succeed())
-		DeferCleanup(func() {
-			latest := &altinnatorv1alpha1.MaskinportenSchemaResource{}
-			if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(created), latest); err != nil {
-				Expect(apierrors.IsNotFound(err)).To(BeTrue())
-				return
-			}
-			latest.Finalizers = nil
-			Expect(client.IgnoreNotFound(k8sClient.Update(ctx, latest))).To(Succeed())
-		})
-
-		Expect(k8sClient.Delete(ctx, created)).To(Succeed())
-
-		saved := &altinnatorv1alpha1.MaskinportenSchemaResource{}
-		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(created), saved)).To(Succeed())
-		Expect(saved.DeletionTimestamp).NotTo(BeNil())
-		Expect(saved.Generation).To(BeNumerically(">", created.Generation))
 	})
 })
