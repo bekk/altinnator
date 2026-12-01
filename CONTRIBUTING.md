@@ -106,8 +106,9 @@ mise run test
   - The Ginkgo CLI as test executor. Install it from the project root, which picks the version in `go.mod`:
     `go install github.com/onsi/ginkgo/v2/ginkgo`. See the [Ginkgo documentation](https://onsi.github.io/ginkgo/#installing-ginkgo) for details.
 
-- A test of the Altinn mock starts [Texas](https://github.com/nais/texas) in Docker with
-  [Testcontainers](https://golang.testcontainers.org/), so `mise run test` needs Docker running. Testcontainers finds
+- Tests of the Altinn mock and of getting an Altinn token start [Texas](https://github.com/nais/texas) in Docker with
+  [Testcontainers](https://golang.testcontainers.org/), through `internal/texastest`, so `mise run test` needs Docker
+  running. Testcontainers finds
   Docker Desktop on its own. With Colima, set
   `DOCKER_HOST=unix://$HOME/.colima/default/docker.sock` and `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
 

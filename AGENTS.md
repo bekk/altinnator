@@ -32,7 +32,7 @@ Check it rather than Altinn Studio when it matters how Altinn behaves.
   from altinn-management's mock. Keep it to what Altinnator and Texas call, and fix it when Altinn's source shows
   Altinn behaves differently. It also plays Maskinporten for Texas (`/token`, `/jwk` and its well-known metadata),
   with tokens that have no signature. `cmd/altinnmock` serves it on port 8090, and `compose.yaml` runs it with Texas
-  for local runs.
+  for local runs. In tests, `internal/texastest` starts Texas in Docker against it.
 
 ## Conventions
 
