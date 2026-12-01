@@ -496,19 +496,25 @@ type resourceContent struct {
 	Description      MultilingualText `json:"description"`
 	RightDescription MultilingualText `json:"rightDescription"`
 	Homepage         string           `json:"homepage,omitempty"`
-	ContactPoints    []ContactPoint   `json:"contactPoints,omitempty"`
+	ContactPoints    []ContactPoint   `json:"contactPoints"`
 	Keywords         []Keyword        `json:"keywords,omitempty"`
 }
 
 var contentFields = []string{"title", "description", "rightDescription", "homepage", "contactPoints", "keywords"}
 
 func contentFrom(content MaskinportenSchemaContent) resourceContent {
+	// Altinn refuses a PUT without contactPoints, though not a POST, so a resource created without them could not be
+	// changed or withdrawn
+	contactPoints := content.ContactPoints
+	if contactPoints == nil {
+		contactPoints = []ContactPoint{}
+	}
 	return resourceContent{
 		Title:            content.Title,
 		Description:      content.Description,
 		RightDescription: content.DelegationDescription,
 		Homepage:         content.Homepage,
-		ContactPoints:    content.ContactPoints,
+		ContactPoints:    contactPoints,
 		Keywords:         content.Keywords,
 	}
 }

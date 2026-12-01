@@ -71,14 +71,14 @@ var _ = Describe("Client.UpdateMaskinportenSchema", func() {
 		}`))
 	})
 
-	It("removes the homepage, contact points and keywords when they are left out", func() {
+	It("removes the homepage and keywords when they are left out, and empties the contact points", func() {
 		content.Homepage, content.ContactPoints, content.Keywords = "", nil, nil
 
 		err := client.UpdateMaskinportenSchema(context.Background(), "kv-matrikkel-brukernavn", content)
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(fake.writes[0].body).NotTo(ContainSubstring("homepage"))
-		Expect(fake.writes[0].body).NotTo(ContainSubstring("contactPoints"))
+		Expect(fake.writes[0].body).To(ContainSubstring(`"contactPoints":[]`))
 		Expect(fake.writes[0].body).NotTo(ContainSubstring("keywords"))
 	})
 
