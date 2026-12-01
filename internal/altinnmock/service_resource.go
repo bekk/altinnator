@@ -127,6 +127,10 @@ func hasValidOwner(resource map[string]any, orgCode string) bool {
 	if !ok {
 		return false
 	}
+	// Like Altinn, a number must be 9 digits when it is sent, also for TTD, which may leave it out
+	if organization := text(authority, "organization"); organization != "" && !isOrganizationNumber(organization) {
+		return false
+	}
 	code := text(authority, "orgcode")
 	if strings.EqualFold(code, "ttd") {
 		return true
@@ -135,6 +139,10 @@ func hasValidOwner(resource map[string]any, orgCode string) bool {
 		return false
 	}
 	return orgCode != "" && strings.EqualFold(code, orgCode)
+}
+
+func isOrganizationNumber(value string) bool {
+	return len(value) == 9 && strings.Trim(value, "0123456789") == ""
 }
 
 func hasLanguage(resource map[string]any, field, language string) bool {

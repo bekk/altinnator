@@ -217,6 +217,7 @@ func isAllowed(w http.ResponseWriter, resource map[string]any, claims map[string
 // consumer must be the owner
 func hasWriteAccess(owner string, claims map[string]any) bool {
 	scope, _ := claims["scope"].(string)
+	// Like Altinn, this looks for the admin scope anywhere in the claim, while the prefix check needs it as a whole scope
 	if strings.Contains(strings.ToLower(scope), adminScope) {
 		return true
 	}

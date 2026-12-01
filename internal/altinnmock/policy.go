@@ -65,7 +65,8 @@ func rulesOf(policy []byte) ([]*element, error) {
 		return nil, err
 	}
 	if root.namespace != xacmlNamespace || root.name != "Policy" ||
-		root.attributes["PolicyId"] == "" || root.attributes["RuleCombiningAlgId"] == "" {
+		root.attributes["PolicyId"] == "" || root.attributes["RuleCombiningAlgId"] == "" ||
+		len(root.childrenNamed("Target")) == 0 {
 		return nil, errUnreadablePolicy
 	}
 	rules := root.childrenNamed("Rule")
@@ -87,7 +88,38 @@ func rulesOf(policy []byte) ([]*element, error) {
 			return nil, errUnreadablePolicy
 		}
 	}
+	for _, match := range root.descendants("Match") {
+		if !isReadableMatch(match) {
+			return nil, errUnreadablePolicy
+		}
+	}
 	return rules, nil
+}
+
+// Altinn's parser needs a MatchId, a value with a DataType, and a designator or selector with the attributes it reads
+func isReadableMatch(match *element) bool {
+	values := match.childrenNamed("AttributeValue")
+	if match.attributes["MatchId"] == "" || len(values) == 0 || values[0].attributes["DataType"] == "" {
+		return false
+	}
+	if designators := match.childrenNamed("AttributeDesignator"); len(designators) > 0 {
+		d := designators[0].attributes
+		return d["AttributeId"] != "" && d["DataType"] != "" && d["Category"] != "" && isXMLBoolean(d["MustBePresent"])
+	}
+	if selectors := match.childrenNamed("AttributeSelector"); len(selectors) > 0 {
+		s := selectors[0].attributes
+		return s["Path"] != "" && s["DataType"] != ""
+	}
+	return false
+}
+
+// Altinn reads MustBePresent with .NET's XmlConvert.ToBoolean
+func isXMLBoolean(value string) bool {
+	switch strings.Trim(value, " \t\n\r") {
+	case "true", "false", "1", "0":
+		return true
+	}
+	return false
 }
 
 // Altinn parses the effect as an enum: Permit or Deny in any case, or the enum's number
@@ -118,6 +150,9 @@ func parse(document []byte) (*element, error) {
 				}
 			}
 			if len(open) == 0 {
+				if root != nil {
+					return nil, errUnreadablePolicy
+				}
 				root = e
 			} else {
 				parent := open[len(open)-1]
