@@ -26,6 +26,7 @@ import (
 
 	altinnatorv1alpha1 "github.com/kartverket/altinnator/api/v1alpha1"
 	"github.com/kartverket/altinnator/internal/controller"
+	"github.com/kartverket/altinnator/internal/webhook/maskinportenschemaresource"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -162,6 +163,10 @@ func main() {
 		Client: mgr.GetClient(),
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "MaskinportenSchemaResource")
+		os.Exit(1)
+	}
+	if err = maskinportenschemaresource.SetupWebhookWithManager(mgr); err != nil {
+		setupLog.Error(err, "unable to create webhook", "webhook", "MaskinportenSchemaResource")
 		os.Exit(1)
 	}
 	// +kubebuilder:scaffold:builder

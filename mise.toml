@@ -7,6 +7,7 @@ postinstall = './scripts/setup-ide.sh'
 
 [env]
 KUBERNETES_VERSION = "1.36.4"
+CERT_MANAGER_VERSION = "1.20.2"
 KIND_CLUSTER_NAME = "{{ get_env(name='KIND_CLUSTER_NAME', default='altinnator') }}"
 KUBECONTEXT = "{{ get_env(name='KUBECONTEXT', default='kind-' ~ get_env(name='KIND_CLUSTER_NAME', default='altinnator')) }}"
 # Pinned by digest so local runs and the api-docs workflow render identically.
@@ -35,13 +36,14 @@ description = "Run altinnator from your host."
 run = [
   { task = "cluster:local" },
   { task = "check:not-deployed" },
+  { task = "webhook:local" },
   '''
   # Not sourced as shell: values are taken literally, as kustomize does for the cluster.
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in ''|'#'*) continue ;; esac
     export "$line"
   done < config/manager/base/.env
-  go run ./cmd/main.go
+  go run ./cmd/main.go -webhook-cert-path=./webhook-certs
   ''',
 ]
 
@@ -115,6 +117,7 @@ run = '''
 description = "Deploy altinnator and all required resources to the kind cluster."
 run = [
   { task = "cluster:local" },
+  { task = "cluster:cert-manager" },
   { task = "docker:build" },
   '''
   if lsof -nP -iTCP:8081 -sTCP:LISTEN >/dev/null; then
@@ -124,6 +127,8 @@ run = [
   img="${IMG:-altinnator:latest}"
   (cd config/manager && kustomize edit set image controller="$img")
   kind load docker-image "$img" --name "$KIND_CLUSTER_NAME"
+  webhook="$(kustomize build config/webhook)"
+  echo "$webhook" | kubectl apply --context "$KUBECONTEXT" -f -
   out="$(kustomize build config/manager | kubectl apply --context "$KUBECONTEXT" -f -)"
   echo "$out"
   # The image tag is constant (imagePullPolicy: Never), so an unchanged Deployment won't pick up a rebuilt image.
@@ -141,6 +146,8 @@ run = [
 description = "Undeploy altinnator and its resources from the kind cluster."
 usage = 'flag "--ignore-not-found" help="Ignore resource not found errors during deletion"'
 run = '''
+webhook="$(kustomize build config/webhook)"
+echo "$webhook" | kubectl delete --context "$KUBECONTEXT" --ignore-not-found="${usage_ignore_not_found:-false}" -f -
 manifests="$(kustomize build config/manager)"
 echo "$manifests" | kubectl delete --context "$KUBECONTEXT" --ignore-not-found="${usage_ignore_not_found:-false}" -f -
 '''
@@ -206,6 +213,35 @@ run = [
   { task = "cluster:namespace" },
   { task = "check:local" },
   { task = "crds:install" },
+]
+
+# The webhook's certificate comes from cert-manager (see config/manager).
+[tasks."cluster:cert-manager"]
+description = "Install cert-manager in the kind cluster."
+run = '''
+if kubectl --context "$KUBECONTEXT" -n cert-manager get deployment cert-manager-webhook >/dev/null 2>&1; then
+  echo "✅ cert-manager already installed, skipping." >&2
+else
+  kubectl apply --context "$KUBECONTEXT" \
+    -f "https://github.com/cert-manager/cert-manager/releases/download/v${CERT_MANAGER_VERSION}/cert-manager.yaml"
+fi
+kubectl --context "$KUBECONTEXT" -n cert-manager wait deployment --all --for=condition=Available --timeout=120s
+'''
+
+[tasks."webhook:local"]
+description = "Point the webhook at Altinnator on your host, and copy its certificate to webhook-certs."
+run = [
+  { task = "cluster:cert-manager" },
+  '''
+  webhook="$(kustomize build config/webhook-local)"
+  echo "$webhook" | kubectl apply --context "$KUBECONTEXT" -f -
+  kubectl wait certificate/webhook-cert -n altinnator-system --for=condition=Ready --timeout=60s --context "$KUBECONTEXT"
+  mkdir -p webhook-certs
+  kubectl get secret webhook-server-cert -n altinnator-system --context "$KUBECONTEXT" \
+    -o jsonpath='{.data.tls\.crt}' | base64 --decode > webhook-certs/tls.crt
+  kubectl get secret webhook-server-cert -n altinnator-system --context "$KUBECONTEXT" \
+    -o jsonpath='{.data.tls\.key}' | base64 --decode > webhook-certs/tls.key
+  ''',
 ]
 
 [tasks."cluster:clean"]
