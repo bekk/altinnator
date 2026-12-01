@@ -115,6 +115,16 @@ var _ = Describe("Client.CreateMaskinportenSchema", func() {
 			http.StatusUnauthorized, `{"errors":{"InvalidPrefix":["digdir:example"]}}`),
 	)
 
+	It("fails with ErrForbidden, keeping the token, when Altinn forbids the write", func() {
+		status, answer = http.StatusForbidden, ""
+
+		err := client.CreateMaskinportenSchema(context.Background(), "kv-matrikkel-brukernavn", content)
+
+		Expect(err).To(MatchError(altinn.ErrForbidden))
+		Expect(err).To(MatchError(ContainSubstring("responded 403")))
+		Expect(tokenProvider.refused).To(BeEmpty())
+	})
+
 	It("tells the token provider when Altinn refuses the token", func() {
 		status = http.StatusUnauthorized
 

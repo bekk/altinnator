@@ -27,7 +27,9 @@ Check it rather than Altinn Studio when it matters how Altinn behaves.
 - PUT replaces the whole resource, and even an unchanged PUT makes a new version, so compare before writing.
 - PUT refuses a resource without `contactPoints`, though POST takes one, so always send the list, empty if need be.
 - Altinn can't tell Kartverket's teams apart: one token may change every Kartverket resource.
-- 400, 401, 403, 404, 409 and 412 never succeed on retry. 503 and network errors may.
+- An error is permanent only when it can't succeed until the custom resource changes: 400 or `InvalidPrefix` to a
+  resource, 409 on create, and an id Altinn could never return. Everything else is tried again, also 403, which is
+  about Altinnator's access, and 400 to the policy, which Altinn also answers when its own storage fails.
 - A policy is XACML, sent as a file. Altinn answers bad XML with 500, and returns the file as it was sent.
 - `internal/altinnmock` plays the parts of Altinn that Altinnator calls, and keeps state, so tests can show that
   Altinnator leaves a matching resource alone, corrects a change made in Altinn and withdraws a resource. It is ported
