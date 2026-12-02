@@ -17,6 +17,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -29,12 +30,14 @@ type write struct {
 }
 
 type fakeRegistry struct {
-	inAltinn    *altinn.MaskinportenSchema
-	getErr      error
-	createErr   error
-	updateErr   error
-	policyErr   error
-	withdrawErr error
+	inAltinn *altinn.MaskinportenSchema
+	getErr   error
+	// Error from checking the policy in Altinn
+	policyCheckErr error
+	createErr      error
+	updateErr      error
+	policyErr      error
+	withdrawErr    error
 	// Whether Altinn has the policy every MaskinportenSchema gets
 	hasPolicy bool
 	reads     int
@@ -70,7 +73,7 @@ func (f *fakeRegistry) UpdateMaskinportenSchema(
 }
 
 func (f *fakeRegistry) HasMaskinportenSchemaPolicy(_ context.Context, _ string) (bool, error) {
-	return f.hasPolicy, nil
+	return f.hasPolicy, f.policyCheckErr
 }
 
 func (f *fakeRegistry) SetMaskinportenSchemaPolicy(_ context.Context, id string) error {
@@ -89,6 +92,7 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 	var (
 		resource   *altinnatorv1alpha1.MaskinportenSchemaResource
 		registry   *fakeRegistry
+		recorder   *events.FakeRecorder
 		kubeClient client.Client
 		intercept  interceptor.Funcs
 	)
@@ -108,6 +112,7 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 			},
 		}
 		registry = &fakeRegistry{}
+		recorder = events.NewFakeRecorder(10)
 		intercept = interceptor.Funcs{}
 	})
 
@@ -145,7 +150,9 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 			WithStatusSubresource(resource).
 			WithInterceptorFuncs(intercept).
 			Build()
-		reconciler := &controller.MaskinportenSchemaResourceReconciler{Client: kubeClient, Registry: registry}
+		reconciler := &controller.MaskinportenSchemaResourceReconciler{
+			Client: kubeClient, Registry: registry, Recorder: recorder,
+		}
 		return reconciler.Reconcile(context.Background(), ctrl.Request{NamespacedName: key})
 	}
 
@@ -178,6 +185,17 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 
 	readyCondition := func() *metav1.Condition {
 		return meta.FindStatusCondition(saved().Status.Conditions, "Ready")
+	}
+
+	driftCondition := func() *metav1.Condition {
+		return meta.FindStatusCondition(saved().Status.Conditions, "DriftCorrected")
+	}
+
+	markDriftCorrected := func() {
+		resource.Status.Conditions = append(resource.Status.Conditions, metav1.Condition{
+			Type: "DriftCorrected", Status: metav1.ConditionTrue, Reason: "ChangedInAltinn",
+			Message: "Overwrote changes made in Altinn to: title", ObservedGeneration: 1, LastTransitionTime: metav1.Now(),
+		})
 	}
 
 	It("adds the finalizer before it changes anything in Altinn when deletion is to withdraw the resource", func() {
@@ -502,6 +520,130 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(registry.updated).To(HaveLen(1))
 		Expect(registry.updated[0].content.Title.Nb).To(Equal("Matrikkel API"))
+	})
+
+	DescribeTable("shows a change made in Altinn that it overwrote",
+		func(change func(), fields string) {
+			markReady()
+			registry.inAltinn = sameAsSpec()
+			registry.hasPolicy = true
+			change()
+
+			_, err := reconcile()
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(recorder.Events).To(Receive(Equal("Warning ChangedInAltinn Overwrote changes made in Altinn to: " + fields)))
+			Expect(driftCondition()).To(PointTo(MatchFields(IgnoreExtras, Fields{
+				"Status":             Equal(metav1.ConditionTrue),
+				"Reason":             Equal("ChangedInAltinn"),
+				"Message":            Equal("Overwrote changes made in Altinn to: " + fields),
+				"ObservedGeneration": Equal(int64(1)),
+			})))
+			Expect(readyCondition()).To(PointTo(MatchFields(IgnoreExtras, Fields{
+				"Status": Equal(metav1.ConditionTrue), "Reason": Equal("Synced"),
+			})))
+		},
+		Entry("in the title", func() { registry.inAltinn.Title.Nb = "Endret i Altinn" }, "title"),
+		Entry("in the policy", func() { registry.hasPolicy = false }, "policy"),
+		Entry("in several fields and the policy", func() {
+			registry.inAltinn.Keywords = nil
+			registry.inAltinn.Scopes = nil
+			registry.hasPolicy = false
+		}, "scopes, keywords, policy"),
+	)
+
+	It("does not count a changed spec as drift", func() {
+		markReady()
+		resource.Generation = 2
+		registry.inAltinn = sameAsSpec()
+		registry.inAltinn.Title.Nb = "Endret i Altinn"
+		registry.hasPolicy = true
+
+		_, err := reconcile()
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(recorder.Events).NotTo(Receive())
+		Expect(driftCondition()).To(PointTo(MatchFields(IgnoreExtras, Fields{
+			"Status": Equal(metav1.ConditionFalse), "Reason": Equal("MatchesSpec"),
+		})))
+	})
+
+	It("does not count creating the resource again as drift", func() {
+		markReady()
+
+		_, err := reconcile()
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(registry.created).To(HaveLen(1))
+		Expect(recorder.Events).NotTo(Receive())
+		Expect(driftCondition().Status).To(Equal(metav1.ConditionFalse))
+	})
+
+	It("does not count the first sync as drift", func() {
+		registry.inAltinn = sameAsSpec()
+		registry.inAltinn.Title.Nb = "Endret i Altinn"
+		registry.hasPolicy = true
+
+		_, err := reconcile()
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(recorder.Events).NotTo(Receive())
+		Expect(driftCondition().Status).To(Equal(metav1.ConditionFalse))
+	})
+
+	It("shows that Altinn matches the spec again", func() {
+		markReady()
+		markDriftCorrected()
+		registry.inAltinn = sameAsSpec()
+		registry.hasPolicy = true
+
+		_, err := reconcile()
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(recorder.Events).NotTo(Receive())
+		Expect(driftCondition()).To(PointTo(MatchFields(IgnoreExtras, Fields{
+			"Status": Equal(metav1.ConditionFalse), "Reason": Equal("MatchesSpec"),
+		})))
+	})
+
+	It("shows drift it overwrote even when a later step fails", func() {
+		markReady()
+		registry.inAltinn = sameAsSpec()
+		registry.inAltinn.Title.Nb = "Endret i Altinn"
+		registry.policyCheckErr = errors.New("reading policy of kv-matrikkel-brukernavn from Altinn: responded 503")
+
+		_, err := reconcile()
+
+		Expect(err).To(HaveOccurred())
+		Expect(recorder.Events).To(Receive(Equal("Warning ChangedInAltinn Overwrote changes made in Altinn to: title")))
+		Expect(driftCondition().Status).To(Equal(metav1.ConditionTrue))
+		Expect(readyCondition().Reason).To(Equal("Failed"))
+	})
+
+	It("keeps showing the drift when trying again after a later step failed", func() {
+		markReady()
+		resource.Status.Conditions[0].Status = metav1.ConditionFalse
+		resource.Status.Conditions[0].Reason = "Failed"
+		markDriftCorrected()
+		registry.inAltinn = sameAsSpec()
+		registry.hasPolicy = true
+
+		_, err := reconcile()
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(driftCondition().Status).To(Equal(metav1.ConditionTrue))
+	})
+
+	It("leaves DriftCorrected as it was when the sync fails before writing", func() {
+		markReady()
+		markDriftCorrected()
+		registry.getErr = errors.New("reading resource kv-matrikkel-brukernavn from Altinn: responded 503")
+
+		_, err := reconcile()
+
+		Expect(err).To(HaveOccurred())
+		Expect(recorder.Events).NotTo(Receive())
+		Expect(driftCondition().Status).To(Equal(metav1.ConditionTrue))
 	})
 
 	It("sets the policy again when it was changed in Altinn after the resource was ready", func() {
