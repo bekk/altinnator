@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"fmt"
+	"io"
 	"regexp"
 	"time"
 
@@ -28,7 +30,8 @@ func (t Token) String() string {
 	return "Token(***, expires " + t.expiresAt.UTC().Format(time.RFC3339) + ")"
 }
 
-func (t Token) GoString() string { return t.String() }
+// Without Format, a verb that is not for strings, like %d, prints the fields, and with them the token
+func (t Token) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, t.String()) }
 
 func (t Token) MarshalLog() any { return t.String() }
 

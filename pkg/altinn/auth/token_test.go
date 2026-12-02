@@ -14,7 +14,7 @@ var _ = Describe("Token", func() {
 	token := Token{value: "secret-token", expiresAt: time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC)}
 
 	It("does not show its value when formatted", func() {
-		for _, format := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x"} {
+		for _, format := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%d", "%f"} {
 			for _, value := range []any{token, &token} {
 				Expect(fmt.Sprintf(format, value)).NotTo(ContainSubstring("secret-token"), format)
 			}
