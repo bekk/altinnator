@@ -65,6 +65,9 @@ type MaskinportenSchemaResourceReconciler struct {
 
 // SetupWithManager sets up the controller with the Manager.
 func (r *MaskinportenSchemaResourceReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	if r.Recorder == nil {
+		r.Recorder = mgr.GetEventRecorder("altinnator")
+	}
 	return ctrl.NewControllerManagedBy(mgr).
 		For(
 			&altinnatorv1alpha1.MaskinportenSchemaResource{},
@@ -106,9 +109,9 @@ func (r *MaskinportenSchemaResourceReconciler) Reconcile(ctx context.Context, re
 		return ctrl.Result{}, err
 	}
 
-	wasInSync := inSync(resource)
+	syncedBefore := syncedBefore(resource)
 	overwritten, syncErr := r.sync(ctx, resource)
-	driftChanged := r.noteDrift(resource, overwritten, wasInSync, syncErr)
+	driftChanged := r.noteDrift(resource, overwritten, syncedBefore, syncErr)
 	if err := r.report(ctx, resource, syncErr, driftChanged); err != nil {
 		return ctrl.Result{}, err
 	}
@@ -134,6 +137,13 @@ func upToDate(resource *altinnatorv1alpha1.MaskinportenSchemaResource) bool {
 func inSync(resource *altinnatorv1alpha1.MaskinportenSchemaResource) bool {
 	ready := meta.FindStatusCondition(resource.Status.Conditions, readyCondition)
 	return ready != nil && ready.Status == metav1.ConditionTrue && ready.ObservedGeneration == resource.Generation
+}
+
+// syncedBefore says whether Altinn has matched the current spec, so that a difference now was made in Altinn.
+// DriftCorrected is only set by a sync that wrote the spec to Altinn, and it shows that even when the last sync failed.
+func syncedBefore(resource *altinnatorv1alpha1.MaskinportenSchemaResource) bool {
+	drift := meta.FindStatusCondition(resource.Status.Conditions, driftCondition)
+	return inSync(resource) || drift != nil && drift.ObservedGeneration == resource.Generation
 }
 
 func (r *MaskinportenSchemaResourceReconciler) removeResyncAnnotation(
@@ -250,20 +260,20 @@ func (r *MaskinportenSchemaResourceReconciler) sync(
 }
 
 // noteDrift shows changes made in Altinn that the sync overwrote, and returns whether the status changed. A difference
-// found before the spec was in sync comes from the spec changing, not from Altinn.
+// found before the spec was synced comes from the spec changing, not from Altinn.
 func (r *MaskinportenSchemaResourceReconciler) noteDrift(
 	resource *altinnatorv1alpha1.MaskinportenSchemaResource,
 	overwritten []string,
-	wasInSync bool,
+	syncedBefore bool,
 	syncErr error,
 ) bool {
 	drift := metav1.Condition{Type: driftCondition, ObservedGeneration: resource.Generation}
 	switch {
-	case wasInSync && len(overwritten) > 0:
+	case syncedBefore && len(overwritten) > 0:
 		drift.Status, drift.Reason = metav1.ConditionTrue, "ChangedInAltinn"
 		drift.Message = "Overwrote changes made in Altinn to: " + strings.Join(overwritten, ", ")
 		r.Recorder.Eventf(resource, nil, corev1.EventTypeWarning, drift.Reason, "Overwrite", "%s", drift.Message)
-	case syncErr != nil || driftShownForThisSpec(resource, wasInSync):
+	case syncErr != nil || driftShownForThisSpec(resource):
 		return false
 	default:
 		drift.Status, drift.Reason = metav1.ConditionFalse, "MatchesSpec"
@@ -274,9 +284,9 @@ func (r *MaskinportenSchemaResourceReconciler) noteDrift(
 
 // driftShownForThisSpec says whether drift found for the current spec is still to be shown. A sync that follows a
 // failed one cannot tell whether Altinn was changed, so it leaves the drift the failed one found.
-func driftShownForThisSpec(resource *altinnatorv1alpha1.MaskinportenSchemaResource, wasInSync bool) bool {
+func driftShownForThisSpec(resource *altinnatorv1alpha1.MaskinportenSchemaResource) bool {
 	drift := meta.FindStatusCondition(resource.Status.Conditions, driftCondition)
-	return !wasInSync && drift != nil && drift.Status == metav1.ConditionTrue &&
+	return !inSync(resource) && drift != nil && drift.Status == metav1.ConditionTrue &&
 		drift.ObservedGeneration == resource.Generation
 }
 

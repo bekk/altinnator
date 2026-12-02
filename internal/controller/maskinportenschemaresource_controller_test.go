@@ -22,6 +22,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 )
 
 type write struct {
@@ -189,6 +190,20 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 
 	driftCondition := func() *metav1.Condition {
 		return meta.FindStatusCondition(saved().Status.Conditions, "DriftCorrected")
+	}
+
+	markFailed := func(message string) {
+		resource.Status.Conditions[0].Status = metav1.ConditionFalse
+		resource.Status.Conditions[0].Reason = "Failed"
+		resource.Status.Conditions[0].Message = message
+	}
+
+	markNoDrift := func() {
+		resource.Status.Conditions = append(resource.Status.Conditions, metav1.Condition{
+			Type: "DriftCorrected", Status: metav1.ConditionFalse, Reason: "MatchesSpec",
+			Message: "Found no changes made in Altinn at the last sync", ObservedGeneration: 1,
+			LastTransitionTime: metav1.Now(),
+		})
 	}
 
 	markDriftCorrected := func() {
@@ -622,8 +637,7 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 
 	It("keeps showing the drift when trying again after a later step failed", func() {
 		markReady()
-		resource.Status.Conditions[0].Status = metav1.ConditionFalse
-		resource.Status.Conditions[0].Reason = "Failed"
+		markFailed("reading policy of kv-matrikkel-brukernavn from Altinn: responded 503")
 		markDriftCorrected()
 		registry.inAltinn = sameAsSpec()
 		registry.hasPolicy = true
@@ -631,6 +645,36 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		_, err := reconcile()
 
 		Expect(err).NotTo(HaveOccurred())
+		Expect(driftCondition().Status).To(Equal(metav1.ConditionTrue))
+	})
+
+	It("shows drift found when trying again after a check that failed", func() {
+		markReady()
+		markFailed("reading resource kv-matrikkel-brukernavn from Altinn: responded 503")
+		markNoDrift()
+		registry.inAltinn = sameAsSpec()
+		registry.inAltinn.Title.Nb = "Endret i Altinn"
+		registry.hasPolicy = true
+
+		_, err := reconcile()
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(recorder.Events).To(Receive(Equal("Warning ChangedInAltinn Overwrote changes made in Altinn to: title")))
+		Expect(driftCondition().Status).To(Equal(metav1.ConditionTrue))
+	})
+
+	It("saves drift found by a retry that fails again the same way", func() {
+		policyCheckErr := errors.New("reading policy of kv-matrikkel-brukernavn from Altinn: responded 503")
+		markReady()
+		markFailed(policyCheckErr.Error())
+		markNoDrift()
+		registry.inAltinn = sameAsSpec()
+		registry.inAltinn.Title.Nb = "Endret i Altinn"
+		registry.policyCheckErr = policyCheckErr
+
+		_, err := reconcile()
+
+		Expect(err).To(HaveOccurred())
 		Expect(driftCondition().Status).To(Equal(metav1.ConditionTrue))
 	})
 
@@ -759,6 +803,18 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		Expect(registry.updated).To(BeEmpty())
 		Expect(registry.policies).To(Equal([]string{"kv-matrikkel-brukernavn", "kv-matrikkel-brukernavn"}))
 		Expect(readyCondition().Status).To(Equal(metav1.ConditionTrue))
+	})
+
+	It("gets an event recorder from the manager when it has none", func() {
+		scheme := runtime.NewScheme()
+		Expect(altinnatorv1alpha1.AddToScheme(scheme)).To(Succeed())
+		mgr, err := ctrl.NewManager(cfg, ctrl.Options{Scheme: scheme, Metrics: metricsserver.Options{BindAddress: "0"}})
+		Expect(err).NotTo(HaveOccurred())
+		reconciler := &controller.MaskinportenSchemaResourceReconciler{Client: mgr.GetClient(), Registry: registry}
+
+		Expect(reconciler.SetupWithManager(mgr)).To(Succeed())
+
+		Expect(reconciler.Recorder).NotTo(BeNil())
 	})
 
 	It("does nothing when the MaskinportenSchemaResource is gone", func() {

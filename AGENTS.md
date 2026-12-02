@@ -18,6 +18,10 @@ test and lint it.
 - The custom resource is the source of truth for the fields it has: Altinnator reads the resource from Altinn and
   overwrites changes made there to those fields. Fields the custom resource doesn't have are left as Altinn has them.
   The policy is read too, and set again when it differs.
+- Overwriting a change made in Altinn to a spec that was already synced sets the condition `DriftCorrected` and
+  emits a `Warning` event. A difference found for a spec that was never synced comes from the spec changing.
+- `config/argocd/health.lua` turns the `Ready` and `DriftCorrected` conditions into health in Argo CD. Change it and
+  its testdata with any condition or reason.
 - Altinn is read again when the spec has changed, the last sync (`status.synchronizationTime`) is more than 7 days
   old, or the resource has the `altinnator.kartverket.no/resync` annotation. A resource in sync is looked at every
   8 hours to check this. The annotation is removed once the sync succeeds or Altinn will never take the resource as
