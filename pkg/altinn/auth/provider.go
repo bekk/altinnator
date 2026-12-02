@@ -36,7 +36,7 @@ func newProvider(config Config, httpClient *http.Client, now func() time.Time) *
 	return &Provider{
 		texas:        &texasClient{tokenURL: config.TexasTokenURL, httpClient: httpClient, now: now},
 		exchanger:    newAltinnExchanger(config.PlatformBaseURL, httpClient),
-		altinnTokens: &tokenCache{now: now, leeway: refreshLeeway, timeout: fetchTimeout},
+		altinnTokens: newTokenCache(now, refreshLeeway, fetchTimeout),
 	}
 }
 
