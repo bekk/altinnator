@@ -519,3 +519,26 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		Expect(registry.created).To(BeEmpty())
 	})
 })
+
+var _ = Describe("MaskinportenSchemaResourceReconciler in the manager", func() {
+	It("makes a new MaskinportenSchemaResource ready", func() {
+		resource := &altinnatorv1alpha1.MaskinportenSchemaResource{
+			ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "brukernavn"},
+			Spec: altinnatorv1alpha1.MaskinportenSchemaResourceSpec{
+				ResourceID:            "kv-matrikkel-brukernavn",
+				Scopes:                []string{"kartverk:matrikkel:brukernavn"},
+				Title:                 altinnatorv1alpha1.MultilingualText{En: "Cadastre API", Nb: "Matrikkel API", Nn: "Matrikkel API"},
+				Description:           altinnatorv1alpha1.MultilingualText{En: "The Cadastre", Nb: "Matrikkelen", Nn: "Matrikkelen"},
+				DelegationDescription: altinnatorv1alpha1.MultilingualText{En: "Allows", Nb: "Gir", Nn: "Gir"},
+			},
+		}
+		Expect(k8sClient.Create(ctx, resource)).To(Succeed())
+		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, resource)).To(Succeed()) })
+
+		Eventually(func(g Gomega) {
+			saved := new(altinnatorv1alpha1.MaskinportenSchemaResource)
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(resource), saved)).To(Succeed())
+			g.Expect(meta.IsStatusConditionTrue(saved.Status.Conditions, "Ready")).To(BeTrue())
+		}).WithTimeout(10 * time.Second).Should(Succeed())
+	})
+})
