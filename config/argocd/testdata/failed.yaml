@@ -1,0 +1,16 @@
+apiVersion: altinnator.kartverket.no/v1alpha1
+kind: MaskinportenSchemaResource
+metadata:
+  name: brukernavn
+  namespace: matrikkel
+  generation: 1
+spec:
+  resourceId: kv-matrikkel-brukernavn
+status:
+  conditions:
+    - type: Ready
+      status: "False"
+      reason: Failed
+      message: "creating resource kv-matrikkel-brukernavn in Altinn: responded 503"
+      observedGeneration: 1
+      lastTransitionTime: "2026-12-02T10:00:00Z"

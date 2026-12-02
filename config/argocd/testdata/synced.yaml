@@ -1,0 +1,22 @@
+apiVersion: altinnator.kartverket.no/v1alpha1
+kind: MaskinportenSchemaResource
+metadata:
+  name: brukernavn
+  namespace: matrikkel
+  generation: 1
+spec:
+  resourceId: kv-matrikkel-brukernavn
+status:
+  conditions:
+    - type: Ready
+      status: "True"
+      reason: Synced
+      message: "The resource in Altinn matches the spec"
+      observedGeneration: 1
+      lastTransitionTime: "2026-12-02T10:00:00Z"
+    - type: DriftCorrected
+      status: "False"
+      reason: MatchesSpec
+      message: "Found no changes made in Altinn at the last sync"
+      observedGeneration: 1
+      lastTransitionTime: "2026-12-02T10:00:00Z"

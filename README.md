@@ -54,6 +54,15 @@ It will handle two kinds, both in `altinnator.kartverket.no/v1alpha1`:
 
 Altinnator is under development, and neither kind is in place yet.
 
+### Health in Argo CD
+
+Argo CD shows the health of a `MaskinportenSchemaResource` only with the health check in
+[config/argocd/health.lua](config/argocd/health.lua). Whoever runs Argo CD adds its contents to `argocd-cm` under
+the key `resource.customizations.health.altinnator.kartverket.no_MaskinportenSchemaResource`. A resource is then
+`Progressing` until Altinnator has synced its spec, and `Degraded` with Altinn's answer when its `Ready` condition
+is `False`. A resource where Altinnator overwrote changes made in Altinn is `Healthy` with a message that names the
+fields, because Altinn matches the spec again.
+
 ---
 
 ## 🚀 Getting started
