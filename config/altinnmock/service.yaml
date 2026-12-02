@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app: altinn-mock
+  name: altinn-mock
+  namespace: altinnator-system
+spec:
+  ports:
+    - name: http
+      port: 8090
+      protocol: TCP
+      targetPort: http
+  selector:
+    app: altinn-mock

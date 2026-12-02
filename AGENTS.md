@@ -32,8 +32,8 @@ Check it rather than Altinn Studio when it matters how Altinn behaves.
   Altinnator leaves a matching resource alone, corrects a change made in Altinn and withdraws a resource. It is ported
   from altinn-management's mock. Keep it to what Altinnator and Texas call, and fix it when Altinn's source shows
   Altinn behaves differently. It also plays Maskinporten for Texas (`/token`, `/jwk` and its well-known metadata),
-  with tokens that have no signature. `cmd/altinnmock` serves it on port 8090, and `compose.yaml` runs it with Texas
-  for local runs.
+  with tokens that have no signature. `cmd/altinnmock` serves it on port 8090, `compose.yaml` runs it with Texas
+  for local runs, and `mise run deploy` runs it in Kind as the Service `altinn-mock` (`config/altinnmock`).
 
 ## Conventions
 
