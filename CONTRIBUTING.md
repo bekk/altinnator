@@ -28,9 +28,29 @@ mise run dev:run            # run the controller locally, with the pinned tools 
 
 ## Run Altinnator locally
 
+### Environment variables
+
+Altinnator gets its Maskinporten tokens from [Texas](https://github.com/nais/texas), which answers on
+`http://localhost:3000/api/v1/token`: next to Altinnator in its pod in kind, or from [compose.yaml](compose.yaml) when
+Altinnator runs on your host. Texas holds the Maskinporten client and its key, so Altinnator never sees the key. Three
+files in `config/manager/base` hold the configuration:
+
+- `.env` becomes the ConfigMap `altinnator-env`, Altinnator's configuration. `ALTINNATOR_ALTINN_PLATFORM_BASE_URL`
+  is where Altinnator reaches Altinn: the Altinn mock on `http://localhost:8090`, through the port-forward that
+  `mise run compose:up` starts. In kind, `localhost` is the pod itself, so `deployment.yaml` sets it to
+  `http://altinn-mock:8090`, the mock that `mise run deploy` runs in the cluster.
+- `texas.env` becomes the ConfigMap `altinnator-texas`, Texas's settings that are not secret: the Maskinporten client
+  ID, the addresses Texas listens on, and the well-known URL where Texas finds Maskinporten, which in kind is the
+  Altinn mock at `http://altinn-mock:8090`. [compose.yaml](compose.yaml) reads it and `maskinporten.env` too, and only
+  sets what differs for Texas on your host.
+- `maskinporten.env` becomes the Secret `altinnator-maskinporten`, which only Texas reads. It holds the Maskinporten
+  client's key. It is committed, and holds a made-up key that only the mock accepts. Altinnator only runs locally
+  against the mock, never against TT02 or PROD, so never put a real key in it.
+
 ### Run on your host machine
 
-- IDE: run the **Altinnator** configuration (runs **Setup** first, loads `config/manager/base/.env`). Stop with the stop button.
+- IDE: run the **Altinnator** configuration (runs **Setup** first, loads `config/manager/base/.env`). Stop with the
+  stop button.
 
 > [!IMPORTANT]
 > The JetBrains [EnvFile](https://plugins.jetbrains.com/plugin/7861-envfile) plugin must be installed, otherwise the
@@ -47,11 +67,14 @@ mise run dev:run
 
 ### Run the Altinn mock and Texas
 
-[compose.yaml](compose.yaml) runs the Altinn mock on `localhost:8090` and Texas on `localhost:3000`, where Texas gets
-its Maskinporten tokens from the mock:
+For Altinnator on your host, `mise run compose:up` runs the Altinn mock in kind and port-forwards it to
+`localhost:8090`, and runs Texas with [compose.yaml](compose.yaml) on `localhost:3000`. Texas gets its Maskinporten
+tokens from the mock through the port-forward, at `host.docker.internal:8090`. The Texas image is pinned once, in
+`config/manager/kustomization.yaml`, and the task passes it to Compose:
 
 ```bash
-docker compose up --build
+mise run compose:up     # stop with Ctrl+C, which also stops the port-forward
+mise run compose:down   # remove the Texas container
 ```
 
 ### Run in the local cluster
@@ -93,8 +116,9 @@ mise run test
   - The Ginkgo CLI as test executor. Install it from the project root, which picks the version in `go.mod`:
     `go install github.com/onsi/ginkgo/v2/ginkgo`. See the [Ginkgo documentation](https://onsi.github.io/ginkgo/#installing-ginkgo) for details.
 
-- A test of the Altinn mock starts [Texas](https://github.com/nais/texas) in Docker with
-  [Testcontainers](https://golang.testcontainers.org/), so `mise run test` needs Docker running. Testcontainers finds
+- Tests of the Altinn mock and of getting an Altinn token start [Texas](https://github.com/nais/texas) in Docker with
+  [Testcontainers](https://golang.testcontainers.org/), through `internal/texastest`, so `mise run test` needs Docker
+  running. Testcontainers finds
   Docker Desktop on its own. With Colima, set
   `DOCKER_HOST=unix://$HOME/.colima/default/docker.sock` and `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
 
