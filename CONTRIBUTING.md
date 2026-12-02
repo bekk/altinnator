@@ -37,8 +37,8 @@ files in `config/manager/base` hold the configuration:
 
 - `.env` becomes the ConfigMap `altinnator-env`, Altinnator's configuration. `ALTINNATOR_ALTINN_PLATFORM_BASE_URL`
   is where Altinnator reaches Altinn: the Altinn mock on `http://localhost:8090`, through the port-forward that
-  `mise run compose:up` starts. In kind, `localhost` is the pod itself, so `deployment.yaml` sets it to `http://altinn-mock:8090`, the mock that
-  `mise run deploy` runs in the cluster.
+  `mise run compose:up` starts. In kind, `localhost` is the pod itself, so `deployment.yaml` sets it to
+  `http://altinn-mock:8090`, the mock that `mise run deploy` runs in the cluster.
 - `texas.env` becomes the ConfigMap `altinnator-texas`, Texas's settings that are not secret: the Maskinporten client
   ID, and the well-known URL where Texas finds Maskinporten, which in kind is the Altinn mock at
   `http://altinn-mock:8090`.
@@ -78,8 +78,9 @@ mise run compose:down   # remove the Texas container
 
 ### Run in the local cluster
 
-- Installs cert-manager, which gives the webhook its certificate, then builds the image, loads it into Kind, applies
-  resources and waits for readiness:
+- Installs cert-manager, which gives the webhook its certificate, then builds the images, loads them into Kind, applies
+  resources and waits for readiness. The Altinn mock runs beside Altinnator, at `http://altinn-mock:8090` inside the
+  cluster:
 
 ```bash
 mise run deploy

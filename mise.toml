@@ -151,6 +151,7 @@ description = "Deploy altinnator and all required resources to the kind cluster.
 run = [
   { task = "cluster:local" },
   { task = "cluster:cert-manager" },
+  { task = "mock:deploy" },
   { task = "docker:build" },
   '''
   if lsof -nP -iTCP:8081 -sTCP:LISTEN >/dev/null; then
@@ -183,7 +184,31 @@ webhook="$(kustomize build config/webhook)"
 echo "$webhook" | kubectl delete --context "$KUBECONTEXT" --ignore-not-found="${usage_ignore_not_found:-false}" -f -
 manifests="$(kustomize build config/manager)"
 echo "$manifests" | kubectl delete --context "$KUBECONTEXT" --ignore-not-found="${usage_ignore_not_found:-false}" -f -
+mock="$(kustomize build config/altinnmock)"
+echo "$mock" | kubectl delete --context "$KUBECONTEXT" --ignore-not-found="${usage_ignore_not_found:-false}" -f -
 '''
+
+# Altinnator and Texas in the cluster reach the mock at http://altinn-mock:8090
+[tasks."mock:deploy"]
+description = "Build the Altinn mock and run it in the kind cluster."
+run = [
+  { task = "check:local" },
+  '''
+  img=altinn-mock:latest
+  "${CONTAINER_TOOL:-docker}" build -f Dockerfile.altinnmock -t "$img" .
+  kind load docker-image "$img" --name "$KIND_CLUSTER_NAME"
+  manifests="$(kustomize build config/altinnmock)"
+  out="$(echo "$manifests" | kubectl apply --context "$KUBECONTEXT" -f -)"
+  echo "$out"
+  # Like Altinnator's, the image tag is constant, so an unchanged Deployment won't pick up a rebuilt image
+  if echo "$out" | grep -q '^deployment.apps/altinn-mock unchanged'; then
+    kubectl rollout restart deployment/altinn-mock -n altinnator-system --context "$KUBECONTEXT"
+  fi
+  kubectl rollout status deployment/altinn-mock -n altinnator-system --timeout=120s --context "$KUBECONTEXT" \
+    || { echo "❌  Error deploying the Altinn mock."; exit 1; }
+  echo "✅  Altinn mock running in namespace 'altinnator-system' at http://altinn-mock:8090"
+  ''',
+]
 
 # kustomize build runs outside the pipe on purpose: a failure (e.g. an invalid kustomization) aborts the task
 # instead of silently applying nothing. Same pattern in crds:uninstall and undeploy.

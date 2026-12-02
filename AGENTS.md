@@ -33,9 +33,9 @@ Check it rather than Altinn Studio when it matters how Altinn behaves.
   from altinn-management's mock. Keep it to what Altinnator and Texas call, and fix it when Altinn's source shows
   Altinn behaves differently. It also plays Maskinporten for Texas (`/token`, `/jwk` and its well-known metadata),
   with tokens that have no signature. `cmd/altinnmock` serves it on port 8090, and `mise run deploy` and
-  `mise run compose:up` run it in kind as the Service `altinn-mock`. For Altinnator on your host, `compose.yaml` runs
-  Texas, and both reach the mock through a port-forward. In tests, `internal/texastest` starts Texas in Docker against
-  it.
+  `mise run compose:up` run it in kind as the Service `altinn-mock` (`config/altinnmock`). For Altinnator on your
+  host, `compose.yaml` runs Texas, and both reach the mock through a port-forward. In tests, `internal/texastest`
+  starts Texas in Docker against it.
 - The Texas image is pinned once, by tag and digest, in `config/manager/kustomization.yaml`. `internal/texastest` and
   `mise run compose:up` read it from there, so bump it only there.
 
