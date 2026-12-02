@@ -20,15 +20,7 @@ spec:
       initContainers:
         # Texas (https://github.com/nais/texas) gets Maskinporten tokens for Altinnator, so only Texas reads the
         # Maskinporten client's key. As a native sidecar, it starts before Altinnator and runs beside it.
-        - env:
-            # Loopback only, so only containers in this pod can get tokens
-            - name: BIND_ADDRESS
-              value: 127.0.0.1:3000
-            - name: PROBE_BIND_ADDRESS
-              value: 0.0.0.0:3001
-            - name: MASKINPORTEN_ENABLED
-              value: "true"
-          envFrom:
+        - envFrom:
             - configMapRef:
                 name: altinnator-texas
             - secretRef:

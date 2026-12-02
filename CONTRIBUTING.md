@@ -40,8 +40,9 @@ files in `config/manager/base` hold the configuration:
   `mise run compose:up` starts. In kind, `localhost` is the pod itself, so `deployment.yaml` sets it to
   `http://altinn-mock:8090`, the mock that `mise run deploy` runs in the cluster.
 - `texas.env` becomes the ConfigMap `altinnator-texas`, Texas's settings that are not secret: the Maskinporten client
-  ID, and the well-known URL where Texas finds Maskinporten, which in kind is the Altinn mock at
-  `http://altinn-mock:8090`.
+  ID, the addresses Texas listens on, and the well-known URL where Texas finds Maskinporten, which in kind is the
+  Altinn mock at `http://altinn-mock:8090`. [compose.yaml](compose.yaml) reads it and `maskinporten.env` too, and only
+  sets what differs for Texas on your host.
 - `maskinporten.env` becomes the Secret `altinnator-maskinporten`, which only Texas reads. It holds the Maskinporten
   client's key. It is committed, and holds a made-up key that only the mock accepts. Altinnator only runs locally
   against the mock, never against TT02 or PROD, so never put a real key in it.
