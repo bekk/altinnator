@@ -46,15 +46,23 @@ run = [
 ]
 
 [tasks."compose:up"]
-description = "Run the Altinn mock and Texas with Docker Compose, for Altinnator on your host or in kind."
-run = '''
-TEXAS_IMAGE="$(mise run -q texas:image)"
-export TEXAS_IMAGE
-docker compose up --build
-'''
+description = "Run the Altinn mock in kind and Texas with Docker Compose, for Altinnator on your host."
+run = [
+  { task = "cluster:local" },
+  { task = "mock:deploy" },
+  '''
+  TEXAS_IMAGE="$(mise run -q texas:image)"
+  export TEXAS_IMAGE
+  # Altinnator on your host, and Texas in Compose, reach the mock in kind through this port-forward
+  kubectl port-forward svc/altinn-mock 8090:8090 -n altinnator-system --context "$KUBECONTEXT" >/dev/null &
+  forward=$!
+  trap 'kill "$forward"' EXIT
+  docker compose up
+  ''',
+]
 
 [tasks."compose:down"]
-description = "Remove the Altinn mock and Texas containers."
+description = "Remove the Texas container. The mock stays in kind: mise run undeploy --ignore-not-found removes it."
 run = '''
 TEXAS_IMAGE="$(mise run -q texas:image)"
 export TEXAS_IMAGE
