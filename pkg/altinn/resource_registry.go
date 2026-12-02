@@ -192,6 +192,9 @@ func (c *Client) SetMaskinportenSchemaPolicy(ctx context.Context, id string) err
 	return nil
 }
 
+// UpdateMaskinportenSchema gives the MaskinportenSchema this content and keeps the rest of it as it is in Altinn. It
+// always writes, and Altinn makes a new version even when nothing changes. Like GetMaskinportenSchema, it fails with
+// ErrNotFound or ErrTaken, and changes nothing, when the organisation has no MaskinportenSchema with this id.
 func (c *Client) UpdateMaskinportenSchema(ctx context.Context, id string, content MaskinportenSchemaContent) error {
 	if c.tokenProvider == nil {
 		return errors.New("updating a resource needs an AccessTokenProvider")
