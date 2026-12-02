@@ -37,10 +37,11 @@ files in `config/manager/base` hold the configuration:
 
 - `.env` becomes the ConfigMap `altinnator-env`, Altinnator's configuration. `ALTINNATOR_ALTINN_PLATFORM_BASE_URL`
   is where Altinnator reaches Altinn: the Altinn mock from [compose.yaml](compose.yaml) on `http://localhost:8090`.
-  In kind, `localhost` is the pod itself, so `deployment.yaml` sets it to `http://host.docker.internal:8090`, Docker
-  Desktop's name for your host. Run `mise run compose:up` for kind too.
+  In kind, `localhost` is the pod itself, so `deployment.yaml` sets it to `http://altinn-mock:8090`, the mock that
+  `mise run deploy` runs in the cluster.
 - `texas.env` becomes the ConfigMap `altinnator-texas`, Texas's settings that are not secret: the Maskinporten client
-  ID, and where Texas finds Maskinporten, which locally is the Altinn mock.
+  ID, and the well-known URL where Texas finds Maskinporten, which in kind is the Altinn mock at
+  `http://altinn-mock:8090`.
 - `maskinporten.env` becomes the Secret `altinnator-maskinporten`, which only Texas reads. It holds the Maskinporten
   client's key. It is committed, and holds a made-up key that only the mock accepts. Altinnator only runs locally
   against the mock, never against TT02 or PROD, so never put a real key in it.
@@ -62,9 +63,9 @@ mise run dev:run
 
 ### Run the Altinn mock and Texas
 
-[compose.yaml](compose.yaml) runs the Altinn mock on `localhost:8090` and Texas on `localhost:3000`, where Texas gets
-its Maskinporten tokens from the mock. The Texas image is pinned once, in `config/manager/kustomization.yaml`, and the
-task passes it to Compose:
+For Altinnator on your host, [compose.yaml](compose.yaml) runs the Altinn mock on `localhost:8090` and Texas on
+`localhost:3000`, where Texas gets its Maskinporten tokens from the mock. The Texas image is pinned once, in
+`config/manager/kustomization.yaml`, and the task passes it to Compose:
 
 ```bash
 mise run compose:up     # stop with Ctrl+C

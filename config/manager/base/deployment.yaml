@@ -83,7 +83,7 @@ spec:
               value: "230MiB"
             # In the pod, localhost is the pod itself. host.docker.internal is your host, where the mock runs.
             - name: ALTINNATOR_ALTINN_PLATFORM_BASE_URL
-              value: http://host.docker.internal:8090
+              value: http://altinn-mock:8090
           envFrom:
             - configMapRef:
                 name: altinnator-env
