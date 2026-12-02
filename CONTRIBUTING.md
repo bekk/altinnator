@@ -56,8 +56,9 @@ docker compose up --build
 
 ### Run in the local cluster
 
-- Installs cert-manager, which gives the webhook its certificate, then builds the image, loads it into Kind, applies
-  resources and waits for readiness:
+- Installs cert-manager, which gives the webhook its certificate, then builds the images, loads them into Kind, applies
+  resources and waits for readiness. The Altinn mock runs beside Altinnator, at `http://altinn-mock:8090` inside the
+  cluster:
 
 ```bash
 mise run deploy

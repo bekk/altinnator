@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: altinn-mock
+  name: altinn-mock
+  namespace: altinnator-system
+spec:
+  # The mock keeps resources in memory, so a second replica would answer from other data, also during a restart
+  replicas: 1
+  strategy:
+    type: Recreate
+  revisionHistoryLimit: 0
+  selector:
+    matchLabels:
+      app: altinn-mock
+  template:
+    metadata:
+      labels:
+        app: altinn-mock
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - image: altinn-mock:latest
+          imagePullPolicy: Never
+          name: altinn-mock
+          ports:
+            - containerPort: 8090
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /.well-known/oauth-authorization-server
+              port: http
+          resources:
+            limits:
+              memory: 64Mi
+            requests:
+              cpu: 10m
+              memory: 16Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            privileged: false
+            readOnlyRootFilesystem: true
+            runAsGroup: 65532
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
