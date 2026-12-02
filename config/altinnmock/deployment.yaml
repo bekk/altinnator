@@ -6,8 +6,10 @@ metadata:
   name: altinn-mock
   namespace: altinnator-system
 spec:
-  # The mock keeps resources in memory, so a second replica would answer from other data
+  # The mock keeps resources in memory, so a second replica would answer from other data, also during a restart
   replicas: 1
+  strategy:
+    type: Recreate
   revisionHistoryLimit: 0
   selector:
     matchLabels:
