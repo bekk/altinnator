@@ -81,7 +81,7 @@ spec:
           env:
             - name: GOMEMLIMIT
               value: "230MiB"
-            # In the pod, localhost is the pod itself. host.docker.internal is your host, where the mock runs.
+            # .env says localhost:8090, but in the pod localhost is the pod itself. altinn-mock is the cluster's mock
             - name: ALTINNATOR_ALTINN_PLATFORM_BASE_URL
               value: http://altinn-mock:8090
           envFrom:
