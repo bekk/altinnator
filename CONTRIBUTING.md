@@ -61,6 +61,9 @@ files in `config/manager/base` hold the configuration:
 mise run dev:run
 ```
 
+- Both run the webhook too. They install cert-manager and `config/webhook-local`, which makes Kubernetes call the
+  webhook on your host through `host.docker.internal`, and copy its certificate to `webhook-certs/`.
+
 ### Run the Altinn mock and Texas
 
 For Altinnator on your host, `mise run compose:up` runs the Altinn mock in kind and port-forwards it to
@@ -75,7 +78,8 @@ mise run compose:down   # remove the Texas container
 
 ### Run in the local cluster
 
-- Builds the image, loads it into Kind, applies resources and waits for readiness:
+- Installs cert-manager, which gives the webhook its certificate, then builds the image, loads it into Kind, applies
+  resources and waits for readiness:
 
 ```bash
 mise run deploy
