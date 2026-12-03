@@ -22,7 +22,7 @@ const matrikkelBrukernavn = `{
     {"referenceSource": "Default", "reference": "https://kartverket.no", "referenceType": "Uri"}
   ],
   "resourceType": "MaskinportenSchema",
-  "hasCompetentAuthority": {"organization": "971040238", "orgcode": "kv"}
+  "hasCompetentAuthority": {"organization": "123456789", "orgcode": "kv"}
 }`
 
 type response struct {
@@ -51,7 +51,7 @@ var _ = Describe("Client.GetMaskinportenSchema", func() {
 			_, _ = w.Write([]byte(res.body))
 		}))
 		DeferCleanup(server.Close)
-		client = altinn.NewClient(server.URL, server.Client(), "971040238", nil)
+		client = altinn.NewClient(server.URL, server.Client(), "123456789", "kv", nil)
 	})
 
 	It("returns Kartverket's MaskinportenSchema", func() {
@@ -93,13 +93,14 @@ var _ = Describe("Client.GetMaskinportenSchema", func() {
 			`{"resourceType": "MaskinportenSchema", "hasCompetentAuthority": {"organization": "974760223"}}`,
 			"resource some-resource is a MaskinportenSchema owned by 974760223"),
 		Entry("when the resource is of another type",
-			`{"resourceType": "GenericAccessResource", "hasCompetentAuthority": {"organization": "971040238"}}`,
-			"resource some-resource is a GenericAccessResource owned by 971040238"),
+			`{"resourceType": "GenericAccessResource", "hasCompetentAuthority": {"organization": "123456789"}}`,
+			"resource some-resource is a GenericAccessResource owned by 123456789"),
 	)
 
 	It("fails without calling Altinn when the id is one of Altinn's routes", func() {
 		_, err := client.GetMaskinportenSchema(context.Background(), "search")
 
+		Expect(err).To(MatchError(altinn.ErrRejected))
 		Expect(err).To(MatchError(ContainSubstring(`"search" is one of Altinn's routes`)))
 		Expect(requests).To(BeEmpty())
 	})
