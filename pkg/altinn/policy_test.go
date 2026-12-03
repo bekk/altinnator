@@ -146,7 +146,7 @@ var _ = Describe("Client.HasMaskinportenSchemaPolicy", func() {
 			_, _ = w.Write([]byte(policyBody))
 		}))
 		DeferCleanup(server.Close)
-		client = altinn.NewClient(server.URL, server.Client(), "971040238", "kv", nil)
+		client = altinn.NewClient(server.URL, server.Client(), "123456789", "kv", nil)
 	})
 
 	It("reports true when Altinn has the fixed policy for the id, read without a token", func() {
