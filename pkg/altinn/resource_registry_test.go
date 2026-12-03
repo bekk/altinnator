@@ -100,6 +100,7 @@ var _ = Describe("Client.GetMaskinportenSchema", func() {
 	It("fails without calling Altinn when the id is one of Altinn's routes", func() {
 		_, err := client.GetMaskinportenSchema(context.Background(), "search")
 
+		Expect(err).To(MatchError(altinn.ErrRejected))
 		Expect(err).To(MatchError(ContainSubstring(`"search" is one of Altinn's routes`)))
 		Expect(requests).To(BeEmpty())
 	})

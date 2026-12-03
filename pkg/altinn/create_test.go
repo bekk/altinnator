@@ -133,10 +133,11 @@ var _ = Describe("Client.CreateMaskinportenSchema", func() {
 		Expect(tokenProvider.refused).To(Equal([]string{"test-token"}))
 	})
 
-	DescribeTable("fails without calling Altinn",
+	DescribeTable("fails with ErrRejected without calling Altinn",
 		func(id, message string) {
 			err := client.CreateMaskinportenSchema(context.Background(), id, content)
 
+			Expect(err).To(MatchError(altinn.ErrRejected))
 			Expect(err).To(MatchError(ContainSubstring(message)))
 			Expect(requests).To(BeEmpty())
 		},
