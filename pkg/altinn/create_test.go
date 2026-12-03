@@ -48,7 +48,7 @@ var _ = Describe("Client.CreateMaskinportenSchema", func() {
 			_, _ = w.Write([]byte(answer))
 		}))
 		DeferCleanup(server.Close)
-		client = altinn.NewClient(server.URL, server.Client(), "971040238", "kv", tokenProvider)
+		client = altinn.NewClient(server.URL, server.Client(), "123456789", "kv", tokenProvider)
 		content = altinn.MaskinportenSchemaContent{
 			Scopes:                []string{"kartverk:matrikkel:brukernavn"},
 			Title:                 altinn.MultilingualText{En: "Cadastre API", Nb: "Matrikkel API", Nn: "Matrikkel API"},
@@ -83,7 +83,7 @@ var _ = Describe("Client.CreateMaskinportenSchema", func() {
 			"delegable": true,
 			"visible": true,
 			"resourceType": "MaskinportenSchema",
-			"hasCompetentAuthority": {"organization": "971040238", "orgcode": "kv"},
+			"hasCompetentAuthority": {"organization": "123456789", "orgcode": "kv"},
 			"accessListMode": "Disabled"
 		}`))
 	})
@@ -145,7 +145,7 @@ var _ = Describe("Client.CreateMaskinportenSchema", func() {
 	)
 
 	It("fails without calling Altinn when the client has no token provider", func() {
-		readOnly := altinn.NewClient(server.URL, server.Client(), "971040238", "kv", nil)
+		readOnly := altinn.NewClient(server.URL, server.Client(), "123456789", "kv", nil)
 
 		err := readOnly.CreateMaskinportenSchema(context.Background(), "kv-matrikkel-brukernavn", content)
 
