@@ -26,7 +26,7 @@ var _ = Describe("Client.UpdateMaskinportenSchema", func() {
   "isOneTimeConsent": false,
   "versionId": 7,`, 1))
 		tokenProvider = &fakeTokenProvider{}
-		client = altinn.NewClient(fake.server.URL, fake.server.Client(), "971040238", "kv", tokenProvider)
+		client = altinn.NewClient(fake.server.URL, fake.server.Client(), "123456789", "kv", tokenProvider)
 		content = altinn.MaskinportenSchemaContent{
 			Scopes:                []string{"kartverk:matrikkel:brukernavn", "kartverk:matrikkel:les"},
 			Title:                 altinn.MultilingualText{En: "Cadastre", Nb: "Matrikkel", Nn: "Matrikkel"},
@@ -67,7 +67,7 @@ var _ = Describe("Client.UpdateMaskinportenSchema", func() {
 				{"referenceSource": "Default", "reference": "https://kartverket.no", "referenceType": "Uri"}
 			],
 			"resourceType": "MaskinportenSchema",
-			"hasCompetentAuthority": {"organization": "971040238", "orgcode": "kv"}
+			"hasCompetentAuthority": {"organization": "123456789", "orgcode": "kv"}
 		}`))
 	})
 
@@ -101,7 +101,7 @@ var _ = Describe("Client.UpdateMaskinportenSchema", func() {
 			Expect(fake.writes).To(BeEmpty())
 		},
 		Entry("of another type", `"MaskinportenSchema"`, `"GenericAccessResource"`),
-		Entry("owned by another organisation", `"971040238"`, `"991825827"`),
+		Entry("owned by another organisation", `"123456789"`, `"987654321"`),
 	)
 
 	It("fails with ErrRejected when Altinn will not take the change", func() {
@@ -113,7 +113,7 @@ var _ = Describe("Client.UpdateMaskinportenSchema", func() {
 	})
 
 	It("fails without calling Altinn when the client has no token provider", func() {
-		readOnly := altinn.NewClient(fake.server.URL, fake.server.Client(), "971040238", "kv", nil)
+		readOnly := altinn.NewClient(fake.server.URL, fake.server.Client(), "123456789", "kv", nil)
 
 		err := readOnly.UpdateMaskinportenSchema(context.Background(), "kv-matrikkel-brukernavn", content)
 
