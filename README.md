@@ -41,6 +41,10 @@ overwriting changes made directly in Altinn. To have it read Altinn sooner, set 
 condition is `False` with reason `Rejected`, `Taken` or `Withdrawn`), Altinnator stops reading Altinn for it until
 the spec changes or the annotation is set.
 
+When Altinnator overwrites a change made directly in Altinn, it sets the condition `DriftCorrected` to `True` with
+the fields it overwrote, and emits a `Warning` event on the resource. The condition goes back to `False` the next
+time Altinn matches the spec.
+
 It will handle two kinds, both in `altinnator.kartverket.no/v1alpha1`:
 
 | Kind                         | What it is                                          |
@@ -49,6 +53,15 @@ It will handle two kinds, both in `altinnator.kartverket.no/v1alpha1`:
 | `GenericAccessResource`      | A resource for other access in Altinn               |
 
 Altinnator is under development, and neither kind is in place yet.
+
+### Health in Argo CD
+
+Argo CD shows the health of a `MaskinportenSchemaResource` only with the health check in
+[config/argocd/health.lua](config/argocd/health.lua). Whoever runs Argo CD adds its contents to `argocd-cm` under
+the key `resource.customizations.health.altinnator.kartverket.no_MaskinportenSchemaResource`. A resource is then
+`Progressing` until Altinnator has synced its spec, and `Degraded` with Altinn's answer when its `Ready` condition
+is `False`. A resource where Altinnator overwrote changes made in Altinn is `Healthy` with a message that names the
+fields, because Altinn matches the spec again.
 
 ---
 
