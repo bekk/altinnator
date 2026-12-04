@@ -47,6 +47,11 @@ Check it rather than Altinn Studio when it matters how Altinn behaves.
   `mise run compose:up` run it in kind as the Service `altinn-mock` (`config/altinnmock`). For Altinnator on your
   host, `compose.yaml` runs Texas, and both reach the mock through a port-forward. In tests, `internal/texastest`
   starts Texas in Docker against it.
+- Besides Altinn's routes, the mock has `PUT /mock/resource/{id}` and `PUT /mock/resource/{id}/policy`, which do what
+  `SetResource` and `SetPolicy` do, without a token. They are for the chainsaw tests in `test/chainsaw`, which change
+  Altinn with them like a change made in Altinn Studio. The tests reach the mock in kind through the API server's
+  service proxy, so they need no port-forward, and they use their namespace as the resource id, since the mock keeps
+  every resource until it restarts.
 - The Texas image is pinned once, by tag and digest, in `config/manager/kustomization.yaml`. `internal/texastest` and
   `mise run compose:up` read it from there, so bump it only there.
 
