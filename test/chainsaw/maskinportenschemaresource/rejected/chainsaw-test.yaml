@@ -15,7 +15,7 @@ spec:
             name: brukernavn
           spec:
             resourceId: ($namespace)
-            # Altinn takes only scopes with one of Kartverket's prefixes, and Kartverket's scopes start with kartverk:
+            # Altinn takes only scopes with one of the organisation's prefixes, and the mock's organisation has acme
             scopes:
             - matrikkel:brukernavn
             title: {en: Cadastre API, nb: Matrikkel-API, nn: Matrikkel-API}

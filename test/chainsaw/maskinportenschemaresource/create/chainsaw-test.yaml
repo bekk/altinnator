@@ -29,11 +29,11 @@ spec:
             identifier: ($namespace)
             resourceType: MaskinportenSchema
             hasCompetentAuthority:
-              organization: '971040238'
-              orgcode: kv
+              organization: '123456789'
+              orgcode: acme
             resourceReferences:
             - referenceType: MaskinportenScope
-              reference: kartverk:matrikkel:brukernavn
+              reference: acme:matrikkel:brukernavn
             title: {en: Cadastre API, nb: Matrikkel-API, nn: Matrikkel-API}
             description: {en: The Cadastre, nb: Matrikkelen, nn: Matrikkelen}
             rightDescription: {en: Gives access, nb: Gir tilgang, nn: Gir tilgang}
