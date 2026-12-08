@@ -151,6 +151,7 @@ spec:
                 items:
                   pattern: ^\S+$
                   type: string
+                maxItems: 100
                 minItems: 1
                 type: array
                 x-kubernetes-list-type: set
