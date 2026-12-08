@@ -42,7 +42,9 @@ Check it rather than Altinn Studio when it matters how Altinn behaves.
 
 ## Conventions
 
-- Validate no more than Altinn does, and take what Altinn returns as it is, without filling in defaults.
+- Validate no more than Altinn does, and take what Altinn returns as it is, without filling in defaults. The one
+  exception is `spec.scopes`: Altinn takes any number of scopes, but the CRD refuses more than 100, so an unreasonably
+  long list stops at `kubectl apply` instead of reaching Altinn. No real resource comes near that.
 - Comment only a reason the code cannot show.
 - Never log tokens or keys.
 - Update `README.md` and `AGENTS.md` in the same PR as a change that affects them.

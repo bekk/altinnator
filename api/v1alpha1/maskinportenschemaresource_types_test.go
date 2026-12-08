@@ -1,6 +1,8 @@
 package v1alpha1_test
 
 import (
+	"fmt"
+
 	altinnatorv1alpha1 "github.com/kartverket/altinnator/api/v1alpha1"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -138,6 +140,16 @@ var _ = Describe("MaskinportenSchemaResource CRD", func() {
 			func(spec map[string]any) { contactPoint(spec, 1)["telephone"] = "+" },
 			"spec.contactPoints[1].telephone in body should match"),
 	)
+
+	It("refuses more scopes than any resource needs, though Altinn would take them", func() {
+		spec := validSpec()
+		scopes := make([]any, 101)
+		for i := range scopes {
+			scopes[i] = fmt.Sprintf("kartverk:validation:test%d", i)
+		}
+		spec["scopes"] = scopes
+		expectInvalid(k8sClient.Create(ctx, newResource(spec)), "spec.scopes: Too many: 101: must have at most 100 items")
+	})
 
 	Context("when the resource exists", func() {
 		var resource *unstructured.Unstructured
