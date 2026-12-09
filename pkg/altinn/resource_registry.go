@@ -33,9 +33,10 @@ var resourceIDPattern = regexp.MustCompile(`^[a-z0-9_-]{4,}$`)
 var fixedRoutes = []string{"resourcelist", "export", "search", "updated", "changes", "orgs"}
 
 var (
-	ErrNotFound = errors.New("not found in Altinn")
-	ErrTaken    = errors.New("taken by another resource in Altinn")
-	ErrRejected = errors.New("rejected by Altinn")
+	ErrNotFound  = errors.New("not found in Altinn")
+	ErrTaken     = errors.New("taken by another resource in Altinn")
+	ErrRejected  = errors.New("rejected by Altinn")
+	ErrForbidden = errors.New("forbidden by Altinn")
 )
 
 type ResourceRegistry interface {
@@ -400,8 +401,13 @@ func (c *Client) write(ctx context.Context, method, target, contentType string, 
 		return response.StatusCode, nil
 	}
 	answer, _ := io.ReadAll(io.LimitReader(response.Body, maxAnswer))
-	if rejected(response.StatusCode, answer) {
+	// Only a resource's content can be wrong. The policy is always the same, so a 400 to it means Altinn failed, as
+	// when it answers «Something went wrong in the upload of file to storage»
+	if contentType == "application/json" && rejected(response.StatusCode, answer) {
 		return response.StatusCode, fmt.Errorf("%s: %w", responded(response.StatusCode, answer), ErrRejected)
+	}
+	if response.StatusCode == http.StatusForbidden {
+		return response.StatusCode, fmt.Errorf("%s: %w", responded(response.StatusCode, answer), ErrForbidden)
 	}
 	if response.StatusCode == http.StatusUnauthorized {
 		c.tokenProvider.Refused(token)
