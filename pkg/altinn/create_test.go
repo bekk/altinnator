@@ -40,20 +40,20 @@ var _ = Describe("Client.CreateMaskinportenSchema", func() {
 			_, _ = w.Write([]byte(answer))
 		}))
 		DeferCleanup(server.Close)
-		client = altinn.NewClient(server.URL, server.Client(), "123456789", "kv", tokenProvider)
+		client = altinn.NewClient(server.URL, server.Client(), "123456789", "acme", tokenProvider)
 		content = altinn.MaskinportenSchemaContent{
-			Scopes:                []string{"kartverk:matrikkel:brukernavn"},
-			Title:                 altinn.MultilingualText{En: "Cadastre API", Nb: "Matrikkel API", Nn: "Matrikkel API"},
-			Description:           altinn.MultilingualText{En: "The Cadastre", Nb: "Matrikkelen", Nn: "Matrikkelen"},
+			Scopes:                []string{"acme:example:read"},
+			Title:                 altinn.MultilingualText{En: "Example API", Nb: "Eksempel-API", Nn: "Eksempel-API"},
+			Description:           altinn.MultilingualText{En: "The example", Nb: "Eksempelet", Nn: "Eksempelet"},
 			DelegationDescription: altinn.MultilingualText{En: "Allows", Nb: "Gir", Nn: "Gir"},
-			Homepage:              "https://kartverket.no/matrikkel",
-			ContactPoints:         []altinn.ContactPoint{{Category: "Kundesenter", Email: "post@kartverket.no"}},
-			Keywords:              []altinn.Keyword{{Word: "matrikkel", Language: "nb"}},
+			Homepage:              "https://example.com/api",
+			ContactPoints:         []altinn.ContactPoint{{Category: "Kundesenter", Email: "post@example.com"}},
+			Keywords:              []altinn.Keyword{{Word: "eksempel", Language: "nb"}},
 		}
 	})
 
-	It("posts the resource, owned by Kartverket, with a token", func() {
-		err := client.CreateMaskinportenSchema(context.Background(), "kv-matrikkel-brukernavn", content)
+	It("posts the resource, owned by the organisation, with a token", func() {
+		err := client.CreateMaskinportenSchema(context.Background(), "acme-example-api", content)
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(requests).To(HaveLen(1))
@@ -62,20 +62,20 @@ var _ = Describe("Client.CreateMaskinportenSchema", func() {
 		Expect(requests[0].authorization).To(Equal("Bearer test-token"))
 		Expect(requests[0].contentType).To(Equal("application/json"))
 		Expect(requests[0].body).To(MatchJSON(`{
-			"identifier": "kv-matrikkel-brukernavn",
-			"title": {"en": "Cadastre API", "nb": "Matrikkel API", "nn": "Matrikkel API"},
-			"description": {"en": "The Cadastre", "nb": "Matrikkelen", "nn": "Matrikkelen"},
+			"identifier": "acme-example-api",
+			"title": {"en": "Example API", "nb": "Eksempel-API", "nn": "Eksempel-API"},
+			"description": {"en": "The example", "nb": "Eksempelet", "nn": "Eksempelet"},
 			"rightDescription": {"en": "Allows", "nb": "Gir", "nn": "Gir"},
-			"homepage": "https://kartverket.no/matrikkel",
-			"contactPoints": [{"category": "Kundesenter", "email": "post@kartverket.no", "telephone": "", "contactPage": ""}],
-			"keywords": [{"word": "matrikkel", "language": "nb"}],
+			"homepage": "https://example.com/api",
+			"contactPoints": [{"category": "Kundesenter", "email": "post@example.com", "telephone": "", "contactPage": ""}],
+			"keywords": [{"word": "eksempel", "language": "nb"}],
 			"resourceReferences": [
-				{"referenceSource": "Default", "reference": "kartverk:matrikkel:brukernavn", "referenceType": "MaskinportenScope"}
+				{"referenceSource": "Default", "reference": "acme:example:read", "referenceType": "MaskinportenScope"}
 			],
 			"delegable": true,
 			"visible": true,
 			"resourceType": "MaskinportenSchema",
-			"hasCompetentAuthority": {"organization": "123456789", "orgcode": "kv"},
+			"hasCompetentAuthority": {"organization": "123456789", "orgcode": "acme"},
 			"accessListMode": "Disabled"
 		}`))
 	})
@@ -83,7 +83,7 @@ var _ = Describe("Client.CreateMaskinportenSchema", func() {
 	It("leaves out the homepage and keywords when they are empty, but sends an empty list of contact points", func() {
 		content.Homepage, content.ContactPoints, content.Keywords = "", nil, nil
 
-		err := client.CreateMaskinportenSchema(context.Background(), "kv-matrikkel-brukernavn", content)
+		err := client.CreateMaskinportenSchema(context.Background(), "acme-example-api", content)
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(requests[0].body).NotTo(ContainSubstring("homepage"))
@@ -94,7 +94,7 @@ var _ = Describe("Client.CreateMaskinportenSchema", func() {
 	It("fails with ErrTaken when Altinn has a resource with the id", func() {
 		status = http.StatusConflict
 
-		err := client.CreateMaskinportenSchema(context.Background(), "kv-matrikkel-brukernavn", content)
+		err := client.CreateMaskinportenSchema(context.Background(), "acme-example-api", content)
 
 		Expect(err).To(MatchError(altinn.ErrTaken))
 		Expect(tokenProvider.refused).To(BeEmpty())
@@ -104,7 +104,7 @@ var _ = Describe("Client.CreateMaskinportenSchema", func() {
 		func(rejectedStatus int, reasons string) {
 			status, answer = rejectedStatus, reasons
 
-			err := client.CreateMaskinportenSchema(context.Background(), "kv-matrikkel-brukernavn", content)
+			err := client.CreateMaskinportenSchema(context.Background(), "acme-example-api", content)
 
 			Expect(err).To(MatchError(altinn.ErrRejected))
 			Expect(err).To(MatchError(ContainSubstring(reasons)))
@@ -118,7 +118,7 @@ var _ = Describe("Client.CreateMaskinportenSchema", func() {
 	It("tells the token provider when Altinn refuses the token", func() {
 		status = http.StatusUnauthorized
 
-		err := client.CreateMaskinportenSchema(context.Background(), "kv-matrikkel-brukernavn", content)
+		err := client.CreateMaskinportenSchema(context.Background(), "acme-example-api", content)
 
 		Expect(err).To(MatchError(ContainSubstring("responded 401")))
 		Expect(err).NotTo(MatchError(altinn.ErrRejected))
@@ -134,13 +134,13 @@ var _ = Describe("Client.CreateMaskinportenSchema", func() {
 			Expect(requests).To(BeEmpty())
 		},
 		Entry("when the id is one of Altinn's routes", "search", `"search" is one of Altinn's routes`),
-		Entry("when the id breaks Altinn's rule", "KV.API", `but was "KV.API"`),
+		Entry("when the id breaks Altinn's rule", "ACME.API", `but was "ACME.API"`),
 	)
 
 	It("fails without calling Altinn when the client has no token provider", func() {
-		readOnly := altinn.NewClient(server.URL, server.Client(), "123456789", "kv", nil)
+		readOnly := altinn.NewClient(server.URL, server.Client(), "123456789", "acme", nil)
 
-		err := readOnly.CreateMaskinportenSchema(context.Background(), "kv-matrikkel-brukernavn", content)
+		err := readOnly.CreateMaskinportenSchema(context.Background(), "acme-example-api", content)
 
 		Expect(err).To(MatchError(ContainSubstring("needs an AccessTokenProvider")))
 		Expect(requests).To(BeEmpty())

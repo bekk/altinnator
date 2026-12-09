@@ -28,15 +28,15 @@ Check it rather than Altinn Studio when it matters how Altinn behaves.
 - PUT refuses a resource without `contactPoints`, though POST takes one, so always send the list, empty if need be.
 - Altinn can't tell Kartverket's teams apart: one token may change every Kartverket resource.
 - 400, 401, 403, 404, 409 and 412 never succeed on retry. 503 and network errors may.
-- A policy is XACML, sent as a file. Altinn answers bad XML with 500.
+- A policy is XACML, sent as a file. Altinn answers bad XML with 500, and returns the file as it was sent.
 - `internal/altinnmock` plays the parts of Altinn that Altinnator calls, and keeps state, so tests can show that
   Altinnator leaves a matching resource alone, corrects a change made in Altinn and withdraws a resource. It is ported
   from altinn-management's mock. Keep it to what Altinnator and Texas call, and fix it when Altinn's source shows
   Altinn behaves differently. It also plays Maskinporten for Texas (`/token`, `/jwk` and its well-known metadata),
-  with tokens that have no signature. `cmd/altinnmock` serves it on port 8090, and `mise run deploy` and
-  `mise run compose:up` run it in kind as the Service `altinn-mock` (`config/altinnmock`). For Altinnator on your
-  host, `compose.yaml` runs Texas, and both reach the mock through a port-forward. In tests, `internal/texastest`
-  starts Texas in Docker against it.
+  with tokens that have no signature, for a made-up organisation: number `123456789`, org code and scope prefix
+  `acme`. `cmd/altinnmock` serves it on port 8090, and `mise run deploy` and `mise run compose:up` run it in kind as
+  the Service `altinn-mock` (`config/altinnmock`). For Altinnator on your host, `compose.yaml` runs Texas, and both
+  reach the mock through a port-forward. In tests, `internal/texastest` starts Texas in Docker against it.
 - The Texas image is pinned once, by tag and digest, in `config/manager/kustomization.yaml`. `internal/texastest` and
   `mise run compose:up` read it from there, so bump it only there.
 

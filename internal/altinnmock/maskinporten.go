@@ -11,11 +11,12 @@ import (
 const (
 	jwtBearerGrantType        = "urn:ietf:params:oauth:grant-type:jwt-bearer"
 	maskinportenTokenLifetime = 120 * time.Second
-	kartverketScopePrefix     = "kartverk"
+	consumerOrganization      = "123456789"
+	consumerScopePrefix       = "acme"
 )
 
 // Plays Maskinporten's token endpoint for Texas, which asks for a token with a JWT grant. The mock gives any client the
-// scope it asks for, on behalf of Kartverket, without checking the grant's signature
+// scope it asks for, on behalf of one organisation, without checking the grant's signature
 func handleMaskinportenToken(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil || r.PostForm.Get("grant_type") != jwtBearerGrantType {
 		writeInvalidGrant(w, "grant_type must be "+jwtBearerGrantType)
@@ -43,9 +44,9 @@ func handleMaskinportenToken(w http.ResponseWriter, r *http.Request) {
 		"client_amr": "private_key_jwt",
 		"token_type": "Bearer",
 		"scope":      scope,
-		"consumer":   map[string]any{"authority": "iso6523-actorid-upis", "ID": "0192:971040238"},
-		// Altinn requires every scope of a new or changed resource to start with the prefix of the scopes Kartverket owns
-		"consumer_prefix": kartverketScopePrefix,
+		"consumer":   map[string]any{"authority": "iso6523-actorid-upis", "ID": "0192:" + consumerOrganization},
+		// Altinn requires every scope of a new or changed resource to start with the prefix of the organisation's scopes
+		"consumer_prefix": consumerScopePrefix,
 		"client_id":       grant["iss"],
 		"iat":             now.Unix(),
 		"exp":             now.Add(maskinportenTokenLifetime).Unix(),

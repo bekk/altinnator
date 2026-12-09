@@ -150,9 +150,9 @@ func hasLanguage(resource map[string]any, field, language string) bool {
 	return strings.TrimSpace(text(texts, language)) != ""
 }
 
-// Altinn's register of organisations, which it looks up a resource owner's org code in. The mock knows Kartverket and
-// one other organisation
-var orgCodes = map[string]string{"971040238": "kv", "981544315": "slf"}
+// Altinn's register of organisations, which it looks up a resource owner's org code in. The mock knows the organisation
+// its Maskinporten gives tokens to, and one other
+var orgCodes = map[string]string{consumerOrganization: "acme", "981544315": "slf"}
 
 func text(object map[string]any, field string) string {
 	value, _ := object[field].(string)

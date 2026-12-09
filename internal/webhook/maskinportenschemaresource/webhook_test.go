@@ -21,7 +21,7 @@ func newResource(namespace, name, resourceID string) *altinnatorv1alpha1.Maskinp
 	return &altinnatorv1alpha1.MaskinportenSchemaResource{
 		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: name},
 		Spec: altinnatorv1alpha1.MaskinportenSchemaResourceSpec{
-			Scopes:                []string{"kartverk:test"},
+			Scopes:                []string{"acme:test"},
 			DelegationDescription: text,
 			Title:                 text,
 			Description:           text,
@@ -41,23 +41,23 @@ func create(resource client.Object) error {
 var _ = Describe("MaskinportenSchemaResource webhook", func() {
 	It("refuses a resource whose resourceId another resource uses, also in another namespace, without naming it", func() {
 		first, second := newNamespace(), newNamespace()
-		Expect(create(newResource(first, "kv-api", "kv-taken-api"))).To(Succeed())
+		Expect(create(newResource(first, "acme-api", "acme-taken-api"))).To(Succeed())
 
-		err := create(newResource(second, "kv-api", "kv-taken-api"))
+		err := create(newResource(second, "acme-api", "acme-taken-api"))
 
-		Expect(err).To(MatchError(ContainSubstring("resourceId kv-taken-api is already used")))
+		Expect(err).To(MatchError(ContainSubstring("resourceId acme-taken-api is already used")))
 		Expect(err).NotTo(MatchError(ContainSubstring(first)))
 	})
 
 	It("accepts a resource whose resourceId no other resource uses", func() {
 		namespace := newNamespace()
-		Expect(create(newResource(namespace, "kv-api", "kv-free-api"))).To(Succeed())
+		Expect(create(newResource(namespace, "acme-api", "acme-free-api"))).To(Succeed())
 
-		Expect(create(newResource(namespace, "kv-other-api", "kv-other-api"))).To(Succeed())
+		Expect(create(newResource(namespace, "acme-other-api", "acme-other-api"))).To(Succeed())
 	})
 
 	It("lets a resource be changed", func() {
-		resource := newResource(newNamespace(), "kv-api", "kv-changed-api")
+		resource := newResource(newNamespace(), "acme-api", "acme-changed-api")
 		Expect(create(resource)).To(Succeed())
 
 		resource.Spec.Title.En = "Changed"
