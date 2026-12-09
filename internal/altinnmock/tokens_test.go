@@ -28,7 +28,7 @@ var _ = Describe("Altinn's token exchange", func() {
 		altinn := claimsOf(altinnToken(writeScope))
 
 		Expect(altinn).To(HaveKeyWithValue("iss", server.URL+"/authentication/api/v1/openid/"))
-		Expect(altinn).To(HaveKeyWithValue("urn:altinn:orgNumber", kartverket))
+		Expect(altinn).To(HaveKeyWithValue("urn:altinn:orgNumber", ourOrg))
 		Expect(altinn).To(HaveKeyWithValue("urn:altinn:authenticatemethod", "maskinporten"))
 		Expect(altinn).To(HaveKeyWithValue("urn:altinn:authlevel", BeNumerically("==", 3)))
 		Expect(altinn).NotTo(HaveKey("client_amr"))
