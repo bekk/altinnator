@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	kartverket    = "971040238"
+	ourOrg        = "123456789"
 	resourcePath  = "/resourceregistry/api/v1/resource"
 	writeScope    = "altinn:resourceregistry/resource.write"
 	adminScope    = "altinn:resourceregistry/resource.admin"
@@ -97,8 +97,8 @@ func maskinportenToken(change ...func(maskinportenClaims)) string {
 	claims := maskinportenClaims{
 		"iss":             "https://test.maskinporten.no/",
 		"scope":           writeScope,
-		"consumer":        map[string]any{"authority": "iso6523-actorid-upis", "ID": "0192:" + kartverket},
-		"consumer_prefix": "kartverk",
+		"consumer":        map[string]any{"authority": "iso6523-actorid-upis", "ID": "0192:" + ourOrg},
+		"consumer_prefix": "acme",
 		"client_id":       "dev-client",
 		"iat":             now.Unix(),
 		"exp":             now.Add(2 * time.Minute).Unix(),
@@ -155,7 +155,7 @@ func ownedBy(organization, orgCode string) resourceOption {
 	}
 }
 
-// A MaskinportenSchema resource that Altinn accepts from Kartverket
+// A MaskinportenSchema resource that Altinn accepts from the organisation the mock's Maskinporten gives tokens to
 func resource(id string, options ...resourceOption) map[string]any {
 	r := map[string]any{
 		"identifier":       id,
@@ -165,8 +165,8 @@ func resource(id string, options ...resourceOption) map[string]any {
 		"contactPoints":    []any{},
 		"resourceType":     "MaskinportenSchema",
 	}
-	withScope("kartverk:test")(r)
-	ownedBy(kartverket, "kv")(r)
+	withScope("acme:test")(r)
+	ownedBy(ourOrg, "acme")(r)
 	for _, option := range options {
 		option(r)
 	}

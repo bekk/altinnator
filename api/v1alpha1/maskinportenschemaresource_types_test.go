@@ -15,7 +15,7 @@ const namespace = "default"
 // Every call returns a new map, so a test can change it.
 func validSpec() map[string]any {
 	return map[string]any{
-		"scopes": []any{"kartverk:validation:test"},
+		"scopes": []any{"acme:validation:test"},
 		"delegationDescription": map[string]any{
 			"en": "Gives access to nothing.",
 			"nb": "Gir tilgang til ingenting.",
@@ -31,7 +31,7 @@ func validSpec() map[string]any {
 			"nb": "En ressurs for å teste validering.",
 			"nn": "Ein ressurs for å teste validering.",
 		},
-		"resourceId": "kv-validation-test",
+		"resourceId": "acme-validation-test",
 		"homepage":   "https://example.no/validation-test",
 		"contactPoints": []any{
 			map[string]any{"email": "test@example.no", "category": "Test e-post"},
@@ -99,20 +99,20 @@ var _ = Describe("MaskinportenSchemaResource CRD", func() {
 			"spec.scopes in body should have at least 1 items"),
 		Entry("duplicate scopes",
 			func(spec map[string]any) {
-				spec["scopes"] = []any{"kartverk:validation:test", "kartverk:validation:test"}
+				spec["scopes"] = []any{"acme:validation:test", "acme:validation:test"}
 			},
 			"spec.scopes[1]: Duplicate value"),
 		Entry("a scope with whitespace",
-			func(spec map[string]any) { spec["scopes"] = []any{"kartverk:validation test"} },
+			func(spec map[string]any) { spec["scopes"] = []any{"acme:validation test"} },
 			"spec.scopes[0] in body should match"),
 		Entry("a resourceId with characters Altinn does not allow",
-			func(spec map[string]any) { spec["resourceId"] = "KV.API" },
+			func(spec map[string]any) { spec["resourceId"] = "ACME.API" },
 			"spec.resourceId in body should match"),
 		Entry("a resourceId with the app_ prefix Altinn keeps for Altinn Studio apps",
-			func(spec map[string]any) { spec["resourceId"] = "app_kv-api" },
+			func(spec map[string]any) { spec["resourceId"] = "app_acme-api" },
 			"resourceId cannot start with app_ or se_"),
 		Entry("a resourceId with the se_ prefix Altinn keeps for Altinn 2 services",
-			func(spec map[string]any) { spec["resourceId"] = "se_kv-api" },
+			func(spec map[string]any) { spec["resourceId"] = "se_acme-api" },
 			"resourceId cannot start with app_ or se_"),
 	)
 
@@ -148,7 +148,7 @@ var _ = Describe("MaskinportenSchemaResource CRD", func() {
 		})
 
 		It("refuses a change of resourceId", func() {
-			Expect(unstructured.SetNestedField(resource.Object, "kv-another-id", "spec", "resourceId")).To(Succeed())
+			Expect(unstructured.SetNestedField(resource.Object, "acme-another-id", "spec", "resourceId")).To(Succeed())
 			expectInvalid(k8sClient.Update(ctx, resource), "resourceId cannot be changed")
 		})
 

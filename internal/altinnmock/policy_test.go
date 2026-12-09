@@ -48,7 +48,7 @@ func policy(rules ...string) *string {
 }
 
 func changed(old, replacement string) *string {
-	document := strings.Replace(*policy(rule("kv-test")), old, replacement, 1)
+	document := strings.Replace(*policy(rule("acme-test")), old, replacement, 1)
 	return &document
 }
 
@@ -58,23 +58,23 @@ func upload(id string, policy *string) response {
 
 var _ = Describe("Setting a policy", func() {
 	BeforeEach(func() {
-		Expect(mock.SetResource(resource("kv-test"))).To(Succeed())
+		Expect(mock.SetResource(resource("acme-test"))).To(Succeed())
 		Expect(mock.SetResource(resource(otherResource, ownedBy(otherOrg, otherOrgCode)))).To(Succeed())
 	})
 
 	It("accepts a policy whose rules are all about the resource, with POST and PUT", func() {
-		posted := upload("kv-test", policy(rule("kv-test")))
-		put := uploadPolicy(http.MethodPut, "kv-test", policy(rule("kv-test"), rule("kv-test")), altinnToken(writeScope))
+		posted := upload("acme-test", policy(rule("acme-test")))
+		put := uploadPolicy(http.MethodPut, "acme-test", policy(rule("acme-test"), rule("acme-test")), altinnToken(writeScope))
 
 		Expect(posted.status).To(Equal(http.StatusCreated))
-		Expect(posted.header.Get("Location")).To(Equal("kv-test/policy"))
+		Expect(posted.header.Get("Location")).To(Equal("acme-test/policy"))
 		Expect(posted.body).To(BeEmpty())
 		Expect(put.status).To(Equal(http.StatusCreated))
 	})
 
 	It("refuses a rule about another resource, or about none", func() {
-		other := upload("kv-test", policy(rule("kv-test"), rule("kv-test", "kv-other")))
-		none := upload("kv-test", policy(rule("kv-test"), rule()))
+		other := upload("acme-test", policy(rule("acme-test"), rule("acme-test", "acme-other")))
+		none := upload("acme-test", policy(rule("acme-test"), rule()))
 
 		Expect(other.status).To(Equal(http.StatusBadRequest))
 		Expect(other.body).To(Equal(`"Policy not accepted: Contains rules for a different registry resource"`))
@@ -83,28 +83,28 @@ var _ = Describe("Setting a policy", func() {
 	})
 
 	It("compares the resource in a rule exactly, like Altinn, so spaces around it make it another resource", func() {
-		answer := upload("kv-test", policy(rule(" kv-test ")))
+		answer := upload("acme-test", policy(rule(" acme-test ")))
 
 		Expect(answer.body).To(Equal(`"Policy not accepted: Contains rules for a different registry resource"`))
 	})
 
 	It("takes an effect in any case", func() {
-		answer := upload("kv-test", policy(ruleWith(`RuleId="rule" Effect="permit"`, "kv-test")))
+		answer := upload("acme-test", policy(ruleWith(`RuleId="rule" Effect="permit"`, "acme-test")))
 
 		Expect(answer.status).To(Equal(http.StatusCreated))
 	})
 
 	DescribeTable("fails like Altinn, with 500, on a policy Altinn cannot read",
 		func(policy *string) {
-			Expect(upload("kv-test", policy).status).To(Equal(http.StatusInternalServerError))
+			Expect(upload("acme-test", policy).status).To(Equal(http.StatusInternalServerError))
 		},
 		Entry("not XML", func() *string { s := "not xml"; return &s }()),
 		Entry("a policy without its own Target", changed("<xacml:Target/>", "")),
 		Entry("another element before the policy", changed("<xacml:Policy ", "<Unexpected/><xacml:Policy ")),
 		Entry("a policy without rules", policy()),
-		Entry("a rule without RuleId", policy(ruleWith(`Effect="Permit"`, "kv-test"))),
-		Entry("a rule without Effect", policy(ruleWith(`RuleId="rule"`, "kv-test"))),
-		Entry("an effect that is not Permit or Deny", policy(ruleWith(`RuleId="rule" Effect="Allow"`, "kv-test"))),
+		Entry("a rule without RuleId", policy(ruleWith(`Effect="Permit"`, "acme-test"))),
+		Entry("a rule without Effect", policy(ruleWith(`RuleId="rule"`, "acme-test"))),
+		Entry("an effect that is not Permit or Deny", policy(ruleWith(`RuleId="rule" Effect="Allow"`, "acme-test"))),
 		Entry("an AllOf without a Match", policy(`<xacml:Rule RuleId="rule" Effect="Permit">`+target("")+`</xacml:Rule>`)),
 		Entry("an AnyOf without an AllOf", policy(
 			`<xacml:Rule RuleId="rule" Effect="Permit"><xacml:Target><xacml:AnyOf/></xacml:Target></xacml:Rule>`)),
@@ -116,8 +116,8 @@ var _ = Describe("Setting a policy", func() {
 	)
 
 	It("refuses a request without a file, or for an unknown resource", func() {
-		noFile := upload("kv-test", nil)
-		unknown := upload("kv-nothing", policy(rule("kv-nothing")))
+		noFile := upload("acme-test", nil)
+		unknown := upload("acme-nothing", policy(rule("acme-nothing")))
 
 		Expect(noFile.body).To(Equal(`"The policy file can not be null"`))
 		Expect(unknown.status).To(Equal(http.StatusBadRequest))
@@ -133,7 +133,7 @@ var _ = Describe("Setting a policy", func() {
 	})
 
 	It("needs a token with a scope to write", func() {
-		Expect(uploadPolicy(http.MethodPost, "kv-test", policy(rule("kv-test")), "nope").status).
+		Expect(uploadPolicy(http.MethodPost, "acme-test", policy(rule("acme-test")), "nope").status).
 			To(Equal(http.StatusUnauthorized))
 	})
 })

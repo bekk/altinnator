@@ -14,7 +14,7 @@ import (
 )
 
 var _ = Describe("Provider with Texas and the Altinn mock", func() {
-	It("gets an Altinn token that lets Altinnator write Kartverket's resources", func(ctx SpecContext) {
+	It("gets an Altinn token that lets Altinnator write the organisation's resources", func(ctx SpecContext) {
 		mock := altinnmock.New()
 		altinn := httptest.NewServer(mock)
 		DeferCleanup(altinn.Close)
@@ -29,15 +29,15 @@ var _ = Describe("Provider with Texas and the Altinn mock", func() {
 
 		texts := map[string]string{"en": "Test", "nb": "Test", "nn": "Test"}
 		body, err := json.Marshal(map[string]any{
-			"identifier":            "kv-texas-test",
+			"identifier":            "acme-texas-test",
 			"title":                 texts,
 			"description":           texts,
 			"rightDescription":      texts,
 			"contactPoints":         []any{},
 			"resourceType":          "MaskinportenSchema",
-			"hasCompetentAuthority": map[string]string{"organization": "971040238", "orgcode": "kv"},
+			"hasCompetentAuthority": map[string]string{"organization": "123456789", "orgcode": "acme"},
 			"resourceReferences": []any{map[string]string{
-				"referenceSource": "Default", "reference": "kartverk:test", "referenceType": "MaskinportenScope",
+				"referenceSource": "Default", "reference": "acme:test", "referenceType": "MaskinportenScope",
 			}},
 		})
 		Expect(err).NotTo(HaveOccurred())
@@ -51,7 +51,7 @@ var _ = Describe("Provider with Texas and the Altinn mock", func() {
 		_ = answer.Body.Close()
 
 		Expect(answer.StatusCode).To(Equal(http.StatusCreated))
-		_, created := mock.Resource("kv-texas-test")
+		_, created := mock.Resource("acme-texas-test")
 		Expect(created).To(BeTrue())
 	}, NodeTimeout(3*time.Minute))
 })

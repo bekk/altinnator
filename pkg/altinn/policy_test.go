@@ -37,7 +37,7 @@ var _ = Describe("Client.SetMaskinportenSchemaPolicy", func() {
 
 	BeforeEach(func() {
 		resourceStatus = http.StatusOK
-		resourceBody = matrikkelBrukernavn
+		resourceBody = exampleAPI
 		policyStatus = http.StatusCreated
 		reads, writes = 0, nil
 		tokenProvider = &fakeTokenProvider{}
@@ -65,16 +65,16 @@ var _ = Describe("Client.SetMaskinportenSchemaPolicy", func() {
 			w.WriteHeader(policyStatus)
 		}))
 		DeferCleanup(server.Close)
-		client = altinn.NewClient(server.URL, server.Client(), "123456789", "kv", tokenProvider)
+		client = altinn.NewClient(server.URL, server.Client(), "123456789", "acme", tokenProvider)
 	})
 
 	It("puts the policy as the form file policyFile, with a token", func() {
-		err := client.SetMaskinportenSchemaPolicy(context.Background(), "kv-matrikkel-brukernavn")
+		err := client.SetMaskinportenSchemaPolicy(context.Background(), "acme-example-api")
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(writes).To(HaveLen(1))
 		Expect(writes[0].method).To(Equal(http.MethodPut))
-		Expect(writes[0].path).To(Equal("/resourceregistry/api/v1/resource/kv-matrikkel-brukernavn/policy"))
+		Expect(writes[0].path).To(Equal("/resourceregistry/api/v1/resource/acme-example-api/policy"))
 		Expect(writes[0].authorization).To(Equal("Bearer test-token"))
 		Expect(writes[0].contentType).To(HavePrefix("multipart/form-data; boundary="))
 		Expect(writes[0].formName).To(Equal("policyFile"))
@@ -83,26 +83,26 @@ var _ = Describe("Client.SetMaskinportenSchemaPolicy", func() {
 	})
 
 	It("sends the fixed policy for the id", func() {
-		err := client.SetMaskinportenSchemaPolicy(context.Background(), "kv-matrikkel-brukernavn")
+		err := client.SetMaskinportenSchemaPolicy(context.Background(), "acme-example-api")
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(writes).To(HaveLen(1))
-		Expect(writes[0].policy).To(Equal(matrikkelBrukernavnPolicy))
+		Expect(writes[0].policy).To(Equal(exampleAPIPolicy))
 	})
 
-	It("fails with ErrNotFound without writing when Kartverket has no MaskinportenSchema with the id", func() {
+	It("fails with ErrNotFound without writing when the organisation has no MaskinportenSchema with the id", func() {
 		resourceStatus = http.StatusNotFound
 
-		err := client.SetMaskinportenSchemaPolicy(context.Background(), "kv-matrikkel-brukernavn")
+		err := client.SetMaskinportenSchemaPolicy(context.Background(), "acme-example-api")
 
 		Expect(err).To(MatchError(altinn.ErrNotFound))
 		Expect(writes).To(BeEmpty())
 	})
 
 	It("fails with ErrTaken without writing when the id is another kind of resource", func() {
-		resourceBody = strings.Replace(matrikkelBrukernavn, `"MaskinportenSchema"`, `"GenericAccessResource"`, 1)
+		resourceBody = strings.Replace(exampleAPI, `"MaskinportenSchema"`, `"GenericAccessResource"`, 1)
 
-		err := client.SetMaskinportenSchemaPolicy(context.Background(), "kv-matrikkel-brukernavn")
+		err := client.SetMaskinportenSchemaPolicy(context.Background(), "acme-example-api")
 
 		Expect(err).To(MatchError(altinn.ErrTaken))
 		Expect(writes).To(BeEmpty())
@@ -111,16 +111,16 @@ var _ = Describe("Client.SetMaskinportenSchemaPolicy", func() {
 	It("tells the token provider when Altinn refuses the token", func() {
 		policyStatus = http.StatusUnauthorized
 
-		err := client.SetMaskinportenSchemaPolicy(context.Background(), "kv-matrikkel-brukernavn")
+		err := client.SetMaskinportenSchemaPolicy(context.Background(), "acme-example-api")
 
 		Expect(err).To(MatchError(ContainSubstring("responded 401")))
 		Expect(tokenProvider.refused).To(Equal([]string{"test-token"}))
 	})
 
 	It("fails without calling Altinn when the client has no token provider", func() {
-		readOnly := altinn.NewClient(server.URL, server.Client(), "123456789", "kv", nil)
+		readOnly := altinn.NewClient(server.URL, server.Client(), "123456789", "acme", nil)
 
-		err := readOnly.SetMaskinportenSchemaPolicy(context.Background(), "kv-matrikkel-brukernavn")
+		err := readOnly.SetMaskinportenSchemaPolicy(context.Background(), "acme-example-api")
 
 		Expect(err).To(MatchError(ContainSubstring("needs an AccessTokenProvider")))
 		Expect(reads).To(BeZero())
@@ -128,12 +128,78 @@ var _ = Describe("Client.SetMaskinportenSchemaPolicy", func() {
 	})
 })
 
+var _ = Describe("Client.HasMaskinportenSchemaPolicy", func() {
+	var (
+		policyStatus int
+		policyBody   string
+		requests     []*http.Request
+		client       *altinn.Client
+	)
+
+	BeforeEach(func() {
+		policyStatus = http.StatusOK
+		policyBody = exampleAPIPolicy
+		requests = nil
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			requests = append(requests, r)
+			w.WriteHeader(policyStatus)
+			_, _ = w.Write([]byte(policyBody))
+		}))
+		DeferCleanup(server.Close)
+		client = altinn.NewClient(server.URL, server.Client(), "123456789", "acme", nil)
+	})
+
+	It("reports true when Altinn has the fixed policy for the id, read without a token", func() {
+		hasPolicy, err := client.HasMaskinportenSchemaPolicy(context.Background(), "acme-example-api")
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(hasPolicy).To(BeTrue())
+		Expect(requests).To(HaveLen(1))
+		Expect(requests[0].Method).To(Equal(http.MethodGet))
+		Expect(requests[0].URL.Path).To(Equal("/resourceregistry/api/v1/resource/acme-example-api/policy"))
+		Expect(requests[0].Header.Get("Authorization")).To(BeEmpty())
+	})
+
+	It("reports false when the policy in Altinn has been changed", func() {
+		policyBody = strings.Replace(exampleAPIPolicy, "#integer\">3<", "#integer\">2<", 1)
+
+		hasPolicy, err := client.HasMaskinportenSchemaPolicy(context.Background(), "acme-example-api")
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(hasPolicy).To(BeFalse())
+	})
+
+	It("reports false when Altinn has no policy for the id", func() {
+		policyStatus, policyBody = http.StatusNotFound, "Unable to find requested policy"
+
+		hasPolicy, err := client.HasMaskinportenSchemaPolicy(context.Background(), "acme-example-api")
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(hasPolicy).To(BeFalse())
+	})
+
+	It("fails with Altinn's answer when Altinn fails", func() {
+		policyStatus, policyBody = http.StatusServiceUnavailable, "Service Unavailable"
+
+		_, err := client.HasMaskinportenSchemaPolicy(context.Background(), "acme-example-api")
+
+		Expect(err).To(MatchError(ContainSubstring("responded 503: Service Unavailable")))
+	})
+
+	It("fails without calling Altinn when the id is one of Altinn's routes", func() {
+		_, err := client.HasMaskinportenSchemaPolicy(context.Background(), "search")
+
+		Expect(err).To(HaveOccurred())
+		Expect(requests).To(BeEmpty())
+	})
+})
+
 //nolint:lll
-const matrikkelBrukernavnPolicy = `<?xml version="1.0" encoding="utf-8"?>
-<xacml:Policy xmlns:xacml="urn:oasis:names:tc:xacml:3.0:core:schema:wd-17" PolicyId="urn:maskinportenschema:kv-matrikkel-brukernavn:1" Version="1.0" RuleCombiningAlgId="urn:oasis:names:tc:xacml:3.0:rule-combining-algorithm:deny-overrides">
+const exampleAPIPolicy = `<?xml version="1.0" encoding="utf-8"?>
+<xacml:Policy xmlns:xacml="urn:oasis:names:tc:xacml:3.0:core:schema:wd-17" PolicyId="urn:maskinportenschema:acme-example-api:1" Version="1.0" RuleCombiningAlgId="urn:oasis:names:tc:xacml:3.0:rule-combining-algorithm:deny-overrides">
   <xacml:Target />
-  <xacml:Rule RuleId="urn:maskinportenschema:kv-matrikkel-brukernavn:1:1" Effect="Permit">
-    <xacml:Description>MaskinportenSchema resource policy for; kv-matrikkel-brukernavn for access package; maskinporten-scopes to have access to actions; ScopeAccess</xacml:Description>
+  <xacml:Rule RuleId="urn:maskinportenschema:acme-example-api:1:1" Effect="Permit">
+    <xacml:Description>MaskinportenSchema resource policy for; acme-example-api for access package; maskinporten-scopes to have access to actions; ScopeAccess</xacml:Description>
     <xacml:Target>
       <xacml:AnyOf>
         <xacml:AllOf>
@@ -146,7 +212,7 @@ const matrikkelBrukernavnPolicy = `<?xml version="1.0" encoding="utf-8"?>
       <xacml:AnyOf>
         <xacml:AllOf>
           <xacml:Match MatchId="urn:oasis:names:tc:xacml:1.0:function:string-equal">
-            <xacml:AttributeValue DataType="http://www.w3.org/2001/XMLSchema#string">kv-matrikkel-brukernavn</xacml:AttributeValue>
+            <xacml:AttributeValue DataType="http://www.w3.org/2001/XMLSchema#string">acme-example-api</xacml:AttributeValue>
             <xacml:AttributeDesignator AttributeId="urn:altinn:resource" Category="urn:oasis:names:tc:xacml:3.0:attribute-category:resource" DataType="http://www.w3.org/2001/XMLSchema#string" MustBePresent="false" />
           </xacml:Match>
         </xacml:AllOf>
@@ -162,8 +228,8 @@ const matrikkelBrukernavnPolicy = `<?xml version="1.0" encoding="utf-8"?>
     </xacml:Target>
   </xacml:Rule>
   <xacml:ObligationExpressions>
-    <xacml:ObligationExpression FulfillOn="Permit" ObligationId="urn:maskinportenschema:kv-matrikkel-brukernavn:obligation:1">
-      <xacml:AttributeAssignmentExpression AttributeId="urn:maskinportenschema:kv-matrikkel-brukernavn:obligation-assignment:1" Category="urn:altinn:minimum-authenticationlevel">
+    <xacml:ObligationExpression FulfillOn="Permit" ObligationId="urn:maskinportenschema:acme-example-api:obligation:1">
+      <xacml:AttributeAssignmentExpression AttributeId="urn:maskinportenschema:acme-example-api:obligation-assignment:1" Category="urn:altinn:minimum-authenticationlevel">
         <xacml:AttributeValue DataType="http://www.w3.org/2001/XMLSchema#integer">3</xacml:AttributeValue>
       </xacml:AttributeAssignmentExpression>
     </xacml:ObligationExpression>

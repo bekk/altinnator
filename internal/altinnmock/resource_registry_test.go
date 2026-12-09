@@ -10,18 +10,18 @@ import (
 
 var _ = Describe("Reading a resource", func() {
 	It("finds a resource by its id, with its version and timestamps", func() {
-		Expect(mock.SetResource(resource("kv-test"))).To(Succeed())
+		Expect(mock.SetResource(resource("acme-test"))).To(Succeed())
 
-		stored := fetch("kv-test")
+		stored := fetch("acme-test")
 
-		Expect(stored["identifier"]).To(Equal("kv-test"))
+		Expect(stored["identifier"]).To(Equal("acme-test"))
 		Expect(stored["versionId"]).To(BeNumerically(">", 0))
 		Expect(stored["createdAt"]).To(MatchRegexp(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}\+00:00$`))
 		Expect(stored["createdAt"]).To(Equal(stored["updatedAt"]))
 	})
 
 	It("answers an unknown id with a 404 ProblemDetails, sent as application/json", func() {
-		answer := get(resourcePath + "/kv-nothing")
+		answer := get(resourcePath + "/acme-nothing")
 
 		Expect(answer.status).To(Equal(http.StatusNotFound))
 		Expect(answer.mediaType()).To(Equal("application/json"))
@@ -29,30 +29,30 @@ var _ = Describe("Reading a resource", func() {
 	})
 
 	It("matches the id exactly, case included", func() {
-		Expect(mock.SetResource(resource("kv-case"))).To(Succeed())
+		Expect(mock.SetResource(resource("acme-case"))).To(Succeed())
 
-		Expect(get(resourcePath + "/KV-CASE").status).To(Equal(http.StatusNotFound))
+		Expect(get(resourcePath + "/ACME-CASE").status).To(Equal(http.StatusNotFound))
 	})
 })
 
 var _ = Describe("Creating a resource", func() {
 	It("answers 201 with a Location and no body, and the resource can then be read", func() {
-		answer := create(resource("kv-test"))
+		answer := create(resource("acme-test"))
 
 		Expect(answer.status).To(Equal(http.StatusCreated))
-		Expect(answer.header.Get("Location")).To(Equal(resourcePath + "/kv-test"))
+		Expect(answer.header.Get("Location")).To(Equal(resourcePath + "/acme-test"))
 		Expect(answer.body).To(BeEmpty())
-		Expect(fetch("kv-test")["title"]).To(HaveKeyWithValue("nb", "kv-test nb"))
+		Expect(fetch("acme-test")["title"]).To(HaveKeyWithValue("nb", "acme-test nb"))
 	})
 
 	It("sets the version and timestamps itself, counting versions across resources", func() {
-		body := resource("kv-first")
+		body := resource("acme-first")
 		body["versionId"] = 1000
 		body["createdAt"] = "2000-01-01T00:00:00+00:00"
 		create(body)
-		create(resource("kv-second"))
+		create(resource("acme-second"))
 
-		first, second := fetch("kv-first"), fetch("kv-second")
+		first, second := fetch("acme-first"), fetch("acme-second")
 
 		Expect(second["versionId"]).To(Equal(first["versionId"].(float64) + 1))
 		Expect(first["createdAt"]).To(Equal(first["updatedAt"]))
@@ -60,12 +60,12 @@ var _ = Describe("Creating a resource", func() {
 	})
 
 	It("keeps only Altinn's fields, drops nulls and fills in the defaults Altinn has", func() {
-		body := resource("kv-test")
+		body := resource("acme-test")
 		body["somethingElse"] = "x"
 		body["homepage"] = nil
 		create(body)
 
-		stored := fetch("kv-test")
+		stored := fetch("acme-test")
 
 		Expect(stored).NotTo(HaveKey("somethingElse"))
 		Expect(stored).NotTo(HaveKey("homepage"))
@@ -84,8 +84,8 @@ var _ = Describe("Creating a resource", func() {
 	It("needs an Altinn token, and one with a scope to write", func() {
 		noToken := send(http.MethodPost, resourcePath, strings.NewReader("{}"),
 			map[string]string{"Content-Type": "application/json"})
-		maskinporten := writeJSON(http.MethodPost, resourcePath, resource("kv-test"), maskinportenToken())
-		readOnly := writeJSON(http.MethodPost, resourcePath, resource("kv-test"),
+		maskinporten := writeJSON(http.MethodPost, resourcePath, resource("acme-test"), maskinportenToken())
+		readOnly := writeJSON(http.MethodPost, resourcePath, resource("acme-test"),
 			altinnToken("altinn:resourceregistry/resource.read"))
 
 		Expect(noToken.status).To(Equal(http.StatusUnauthorized))
@@ -104,15 +104,15 @@ var _ = Describe("Creating a resource", func() {
 	})
 
 	It("forbids another organisation's resource", func() {
-		answer := create(resource("kv-test", ownedBy(otherOrg, otherOrgCode)))
+		answer := create(resource("acme-test", ownedBy(otherOrg, otherOrgCode)))
 
 		Expect(answer.status).To(Equal(http.StatusForbidden))
 		Expect(answer.body).To(BeEmpty())
 	})
 
-	It("needs every scope to start with Kartverket's prefix, unless the token has the admin scope", func() {
-		answer := create(resource("kv-test", withScope("ldir:test")))
-		asAdmin := writeJSON(http.MethodPost, resourcePath, resource("kv-test", withScope("ldir:test")),
+	It("needs every scope to start with the organisation's prefix, unless the token has the admin scope", func() {
+		answer := create(resource("acme-test", withScope("ldir:test")))
+		asAdmin := writeJSON(http.MethodPost, resourcePath, resource("acme-test", withScope("ldir:test")),
 			altinnToken(adminScope))
 
 		Expect(answer.status).To(Equal(http.StatusUnauthorized))
@@ -122,27 +122,27 @@ var _ = Describe("Creating a resource", func() {
 	})
 
 	It("answers an identifier that is taken with 409, as a JSON string", func() {
-		create(resource("kv-test"))
+		create(resource("acme-test"))
 
-		answer := create(resource("kv-test"))
+		answer := create(resource("acme-test"))
 
 		Expect(answer.status).To(Equal(http.StatusConflict))
-		Expect(answer.body).To(Equal(`"The Resource already exist: kv-test"`))
+		Expect(answer.body).To(Equal(`"The Resource already exist: acme-test"`))
 	})
 })
 
 var _ = Describe("Updating a resource", func() {
 	BeforeEach(func() {
-		Expect(create(resource("kv-test")).status).To(Equal(http.StatusCreated))
+		Expect(create(resource("acme-test")).status).To(Equal(http.StatusCreated))
 	})
 
 	It("adds a new version, keeps createdAt and answers 200 without a body", func() {
-		first := fetch("kv-test")
-		body := resource("kv-test")
+		first := fetch("acme-test")
+		body := resource("acme-test")
 		body["status"] = "Active"
 
-		answer := update("kv-test", body)
-		second := fetch("kv-test")
+		answer := update("acme-test", body)
+		second := fetch("acme-test")
 
 		Expect(answer.status).To(Equal(http.StatusOK))
 		Expect(answer.body).To(BeEmpty())
@@ -152,38 +152,38 @@ var _ = Describe("Updating a resource", func() {
 	})
 
 	It("adds a new version even when nothing changed", func() {
-		first := fetch("kv-test")
+		first := fetch("acme-test")
 
-		update("kv-test", resource("kv-test"))
+		update("acme-test", resource("acme-test"))
 
-		Expect(fetch("kv-test")["versionId"]).To(BeNumerically(">", first["versionId"]))
+		Expect(fetch("acme-test")["versionId"]).To(BeNumerically(">", first["versionId"]))
 	})
 
 	It("replaces the whole resource, so an omitted field is gone", func() {
-		body := resource("kv-test")
-		body["homepage"] = "https://kartverket.no"
-		update("kv-test", body)
+		body := resource("acme-test")
+		body["homepage"] = "https://example.com"
+		update("acme-test", body)
 
-		update("kv-test", resource("kv-test"))
+		update("acme-test", resource("acme-test"))
 
-		Expect(fetch("kv-test")).NotTo(HaveKey("homepage"))
+		Expect(fetch("acme-test")).NotTo(HaveKey("homepage"))
 	})
 
 	It("answers an unknown id with 404, and refuses an id that differs from the body's", func() {
-		Expect(update("kv-nothing", resource("kv-nothing")).status).To(Equal(http.StatusNotFound))
+		Expect(update("acme-nothing", resource("acme-nothing")).status).To(Equal(http.StatusNotFound))
 
-		mismatch := update("kv-test", resource("kv-other"))
+		mismatch := update("acme-test", resource("acme-other"))
 
 		Expect(mismatch.status).To(Equal(http.StatusBadRequest))
 		Expect(mismatch.body).To(Equal(`"Id in path does not match ID in resource"`))
 	})
 
 	It("needs title, description, contact points and owner", func() {
-		body := resource("kv-test")
+		body := resource("acme-test")
 		delete(body, "title")
 		delete(body, "contactPoints")
 
-		answer := update("kv-test", body)
+		answer := update("acme-test", body)
 
 		Expect(answer.errors()).To(Equal(map[string][]string{
 			"Title":         {"The Title field is required."},
@@ -197,19 +197,19 @@ var _ = Describe("Updating a resource", func() {
 		answer := update(otherResource, resource(otherResource))
 
 		Expect(answer.status).To(Equal(http.StatusOK))
-		Expect(fetch(otherResource)["hasCompetentAuthority"]).To(HaveKeyWithValue("organization", kartverket))
+		Expect(fetch(otherResource)["hasCompetentAuthority"]).To(HaveKeyWithValue("organization", ourOrg))
 	})
 
 	It("keeps a withdrawn resource", func() {
-		body := resource("kv-test")
+		body := resource("acme-test")
 		delete(body, "rightDescription")
 		body["delegable"] = false
 		body["visible"] = false
 		body["status"] = "Withdrawn"
 
-		Expect(update("kv-test", body).status).To(Equal(http.StatusOK))
+		Expect(update("acme-test", body).status).To(Equal(http.StatusOK))
 
-		stored := fetch("kv-test")
+		stored := fetch("acme-test")
 		Expect(stored).To(HaveKeyWithValue("status", "Withdrawn"))
 		Expect(stored).To(HaveKeyWithValue("visible", false))
 	})

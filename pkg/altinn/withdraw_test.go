@@ -19,7 +19,7 @@ var _ = Describe("Client.WithdrawMaskinportenSchema", func() {
 	)
 
 	BeforeEach(func() {
-		fake = newFakeAltinn(strings.Replace(matrikkelBrukernavn, `"status": "Completed",`, `"status": "Completed",
+		fake = newFakeAltinn(strings.Replace(exampleAPI, `"status": "Completed",`, `"status": "Completed",
   "delegable": true,
   "visible": true,
   "isOneTimeConsent": false,
@@ -27,26 +27,26 @@ var _ = Describe("Client.WithdrawMaskinportenSchema", func() {
   "createdAt": "2026-11-01T10:00:00+00:00",
   "updatedAt": "2026-11-02T10:00:00+00:00",`, 1))
 		tokenProvider = &fakeTokenProvider{}
-		client = altinn.NewClient(fake.server.URL, fake.server.Client(), "123456789", "kv", tokenProvider)
+		client = altinn.NewClient(fake.server.URL, fake.server.Client(), "123456789", "acme", tokenProvider)
 	})
 
 	It("puts the resource back withdrawn, with the rest as Altinn gave it", func() {
-		err := client.WithdrawMaskinportenSchema(context.Background(), "kv-matrikkel-brukernavn")
+		err := client.WithdrawMaskinportenSchema(context.Background(), "acme-example-api")
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(fake.writes).To(HaveLen(1))
 		Expect(fake.writes[0].method).To(Equal(http.MethodPut))
-		Expect(fake.writes[0].path).To(Equal("/resourceregistry/api/v1/resource/kv-matrikkel-brukernavn"))
+		Expect(fake.writes[0].path).To(Equal("/resourceregistry/api/v1/resource/acme-example-api"))
 		Expect(fake.writes[0].authorization).To(Equal("Bearer test-token"))
 		Expect(fake.writes[0].contentType).To(Equal("application/json"))
 		Expect(fake.writes[0].body).To(MatchJSON(`{
-			"identifier": "kv-matrikkel-brukernavn",
-			"title": {"en": "Cadastre API", "nb": "Matrikkel API", "nn": "Matrikkel API"},
-			"description": {"en": "The Cadastre", "nb": "Matrikkelen", "nn": "Matrikkelen"},
+			"identifier": "acme-example-api",
+			"title": {"en": "Example API", "nb": "Eksempel-API", "nn": "Eksempel-API"},
+			"description": {"en": "The example", "nb": "Eksempelet", "nn": "Eksempelet"},
 			"rightDescription": {"en": "Allows", "nb": "Gir", "nn": "Gir"},
-			"homepage": "https://kartverket.no/matrikkel",
-			"contactPoints": [{"category": "Kundesenter", "email": "post@kartverket.no", "telephone": "", "contactPage": ""}],
-			"keywords": [{"word": "matrikkel", "language": "nb"}],
+			"homepage": "https://example.com/api",
+			"contactPoints": [{"category": "Kundesenter", "email": "post@example.com", "telephone": "", "contactPage": ""}],
+			"keywords": [{"word": "eksempel", "language": "nb"}],
 			"status": "Withdrawn",
 			"delegable": false,
 			"visible": false,
@@ -55,18 +55,18 @@ var _ = Describe("Client.WithdrawMaskinportenSchema", func() {
 			"createdAt": "2026-11-01T10:00:00+00:00",
 			"updatedAt": "2026-11-02T10:00:00+00:00",
 			"resourceReferences": [
-				{"referenceSource": "Default", "reference": "kartverk:matrikkel:brukernavn", "referenceType": "MaskinportenScope"},
-				{"referenceSource": "Default", "reference": "https://kartverket.no", "referenceType": "Uri"}
+				{"referenceSource": "Default", "reference": "acme:example:read", "referenceType": "MaskinportenScope"},
+				{"referenceSource": "Default", "reference": "https://example.com", "referenceType": "Uri"}
 			],
 			"resourceType": "MaskinportenSchema",
-			"hasCompetentAuthority": {"organization": "123456789", "orgcode": "kv"}
+			"hasCompetentAuthority": {"organization": "123456789", "orgcode": "acme"}
 		}`))
 	})
 
 	It("fails with ErrNotFound without writing when Altinn has no resource with the id", func() {
 		fake.resourceStatus = http.StatusNotFound
 
-		err := client.WithdrawMaskinportenSchema(context.Background(), "kv-matrikkel-brukernavn")
+		err := client.WithdrawMaskinportenSchema(context.Background(), "acme-example-api")
 
 		Expect(err).To(MatchError(altinn.ErrNotFound))
 		Expect(fake.writes).To(BeEmpty())
@@ -79,7 +79,7 @@ var _ = Describe("Client.WithdrawMaskinportenSchema", func() {
 			`"visible": true`, `"visible": false`,
 		).Replace(fake.resourceBody)
 
-		err := client.WithdrawMaskinportenSchema(context.Background(), "kv-matrikkel-brukernavn")
+		err := client.WithdrawMaskinportenSchema(context.Background(), "acme-example-api")
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(fake.writes).To(BeEmpty())
@@ -97,7 +97,7 @@ var _ = Describe("Client.WithdrawMaskinportenSchema", func() {
 			Expect(err).NotTo(HaveOccurred())
 			fake.resourceBody = string(body)
 
-			err = client.WithdrawMaskinportenSchema(context.Background(), "kv-matrikkel-brukernavn")
+			err = client.WithdrawMaskinportenSchema(context.Background(), "acme-example-api")
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(fake.writes).To(HaveLen(1))
@@ -107,24 +107,24 @@ var _ = Describe("Client.WithdrawMaskinportenSchema", func() {
 		},
 		Entry("when Altinn has none", ``, `[]`),
 		Entry("when Altinn has null", `null`, `[]`),
-		Entry("when Altinn has some", `[{"category": "Kundesenter", "email": "post@kartverket.no"}]`,
-			`[{"category": "Kundesenter", "email": "post@kartverket.no"}]`),
+		Entry("when Altinn has some", `[{"category": "Kundesenter", "email": "post@example.com"}]`,
+			`[{"category": "Kundesenter", "email": "post@example.com"}]`),
 	)
 
 	It("withdraws a resource that is withdrawn but still visible", func() {
 		fake.resourceBody = strings.Replace(fake.resourceBody, `"status": "Completed"`, `"status": "Withdrawn"`, 1)
 
-		err := client.WithdrawMaskinportenSchema(context.Background(), "kv-matrikkel-brukernavn")
+		err := client.WithdrawMaskinportenSchema(context.Background(), "acme-example-api")
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(fake.writes).To(HaveLen(1))
 	})
 
-	DescribeTable("fails with ErrTaken without writing when the id is not Kartverket's MaskinportenSchema",
+	DescribeTable("fails with ErrTaken without writing when the id is not the organisation's MaskinportenSchema",
 		func(from, to string) {
 			fake.resourceBody = strings.Replace(fake.resourceBody, from, to, 1)
 
-			err := client.WithdrawMaskinportenSchema(context.Background(), "kv-matrikkel-brukernavn")
+			err := client.WithdrawMaskinportenSchema(context.Background(), "acme-example-api")
 
 			Expect(err).To(MatchError(altinn.ErrTaken))
 			Expect(fake.writes).To(BeEmpty())
@@ -136,15 +136,15 @@ var _ = Describe("Client.WithdrawMaskinportenSchema", func() {
 	It("fails when Altinn responds to the write with an error", func() {
 		fake.writeStatus = http.StatusInternalServerError
 
-		err := client.WithdrawMaskinportenSchema(context.Background(), "kv-matrikkel-brukernavn")
+		err := client.WithdrawMaskinportenSchema(context.Background(), "acme-example-api")
 
 		Expect(err).To(MatchError(ContainSubstring("responded 500")))
 	})
 
 	It("fails without calling Altinn when the client has no token provider", func() {
-		readOnly := altinn.NewClient(fake.server.URL, fake.server.Client(), "123456789", "kv", nil)
+		readOnly := altinn.NewClient(fake.server.URL, fake.server.Client(), "123456789", "acme", nil)
 
-		err := readOnly.WithdrawMaskinportenSchema(context.Background(), "kv-matrikkel-brukernavn")
+		err := readOnly.WithdrawMaskinportenSchema(context.Background(), "acme-example-api")
 
 		Expect(err).To(MatchError(ContainSubstring("needs an AccessTokenProvider")))
 		Expect(fake.reads).To(BeZero())
