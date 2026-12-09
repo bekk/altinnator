@@ -10,10 +10,10 @@ import (
 var _ = Describe("Altinn's checks of a resource", func() {
 	It("gives all of Altinn's checks of a new resource in one answer, with Altinn's keys and messages", func() {
 		answer := create(map[string]any{
-			"identifier":            "KV",
+			"identifier":            "AC",
 			"title":                 map[string]any{"en": "Title"},
 			"resourceType":          "MaskinportenSchema",
-			"hasCompetentAuthority": map[string]any{"organization": kartverket, "orgcode": "xx"},
+			"hasCompetentAuthority": map[string]any{"organization": ourOrg, "orgcode": "xx"},
 		})
 
 		Expect(answer.status).To(Equal(http.StatusBadRequest))
@@ -38,13 +38,13 @@ var _ = Describe("Altinn's checks of a resource", func() {
 	})
 
 	It("checks only a new resource's identifier against Altinn's pattern", func() {
-		Expect(mock.SetResource(resource("KV_OLD"))).To(Succeed())
+		Expect(mock.SetResource(resource("ACME_OLD"))).To(Succeed())
 
-		Expect(update("KV_OLD", resource("KV_OLD")).status).To(Equal(http.StatusOK))
+		Expect(update("ACME_OLD", resource("ACME_OLD")).status).To(Equal(http.StatusOK))
 	})
 
 	It("needs no right description for a resource that cannot be delegated", func() {
-		body := resource("kv-test")
+		body := resource("acme-test")
 		delete(body, "rightDescription")
 		body["delegable"] = false
 
@@ -52,9 +52,9 @@ var _ = Describe("Altinn's checks of a resource", func() {
 	})
 
 	It("refuses an organisation number that is not 9 digits, also from TTD, which may leave it out", func() {
-		answer := create(resource("kv-test", ownedBy("97104023", "kv")))
-		fromTTD := create(resource("kv-test", ownedBy("97104023", "ttd")))
-		withoutNumber := create(resource("kv-test", ownedBy("", "ttd")))
+		answer := create(resource("acme-test", ownedBy("12345678", "acme")))
+		fromTTD := create(resource("acme-test", ownedBy("12345678", "ttd")))
+		withoutNumber := create(resource("acme-test", ownedBy("", "ttd")))
 
 		Expect(answer.status).To(Equal(http.StatusBadRequest))
 		Expect(answer.errors()).To(HaveKey("HasCompetentAuthority.Organization"))
@@ -65,7 +65,7 @@ var _ = Describe("Altinn's checks of a resource", func() {
 	})
 
 	It("checks the resource before it forbids another organisation's", func() {
-		invalid := resource("kv-test", ownedBy(otherOrg, otherOrgCode))
+		invalid := resource("acme-test", ownedBy(otherOrg, otherOrgCode))
 		delete(invalid, "title")
 
 		Expect(create(invalid).status).To(Equal(http.StatusBadRequest))

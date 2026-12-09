@@ -39,7 +39,7 @@ func jwtGrant(assertion string) url.Values {
 }
 
 var _ = Describe("Maskinporten", func() {
-	It("gives Texas a token with the scope it asks for, on behalf of Kartverket", func() {
+	It("gives Texas a token with the scope it asks for, on behalf of one organisation", func() {
 		answer := requestToken(jwtGrant(grant()))
 
 		Expect(answer.status).To(Equal(http.StatusOK), answer.body)
@@ -51,8 +51,8 @@ var _ = Describe("Maskinporten", func() {
 		Expect(claims).To(HaveKeyWithValue("iss", server.URL+"/"))
 		Expect(claims).To(HaveKeyWithValue("scope", writeScope))
 		Expect(claims).To(HaveKeyWithValue("client_id", "dev-client"))
-		Expect(claims).To(HaveKeyWithValue("consumer", HaveKeyWithValue("ID", "0192:"+kartverket)))
-		Expect(claims).To(HaveKeyWithValue("consumer_prefix", "kartverk"))
+		Expect(claims).To(HaveKeyWithValue("consumer", HaveKeyWithValue("ID", "0192:"+ourOrg)))
+		Expect(claims).To(HaveKeyWithValue("consumer_prefix", "acme"))
 		Expect(claims["exp"].(float64) - float64(time.Now().Unix())).To(BeNumerically("~", 120, 10))
 	})
 
@@ -62,7 +62,7 @@ var _ = Describe("Maskinporten", func() {
 		answer := exchange(map[string]string{"Authorization": "Bearer " + token})
 
 		Expect(answer.status).To(Equal(http.StatusOK), answer.body)
-		Expect(claimsOf(answer.body)).To(HaveKeyWithValue("urn:altinn:orgNumber", kartverket))
+		Expect(claimsOf(answer.body)).To(HaveKeyWithValue("urn:altinn:orgNumber", ourOrg))
 	})
 
 	DescribeTable("answers invalid_grant to a request it cannot give a token for",

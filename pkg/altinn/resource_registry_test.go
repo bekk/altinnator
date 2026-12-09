@@ -11,21 +11,21 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-const matrikkelBrukernavn = `{
-  "identifier": "kv-matrikkel-brukernavn",
-  "title": {"en": "Cadastre API", "nb": "Matrikkel API", "nn": "Matrikkel API"},
-  "description": {"en": "The Cadastre", "nb": "Matrikkelen", "nn": "Matrikkelen"},
+const exampleAPI = `{
+  "identifier": "acme-example-api",
+  "title": {"en": "Example API", "nb": "Eksempel-API", "nn": "Eksempel-API"},
+  "description": {"en": "The example", "nb": "Eksempelet", "nn": "Eksempelet"},
   "rightDescription": {"en": "Allows", "nb": "Gir", "nn": "Gir"},
-  "homepage": "https://kartverket.no/matrikkel",
-  "contactPoints": [{"category": "Kundesenter", "email": "post@kartverket.no", "telephone": "", "contactPage": ""}],
-  "keywords": [{"word": "matrikkel", "language": "nb"}],
+  "homepage": "https://example.com/api",
+  "contactPoints": [{"category": "Kundesenter", "email": "post@example.com", "telephone": "", "contactPage": ""}],
+  "keywords": [{"word": "eksempel", "language": "nb"}],
   "status": "Completed",
   "resourceReferences": [
-    {"referenceSource": "Default", "reference": "kartverk:matrikkel:brukernavn", "referenceType": "MaskinportenScope"},
-    {"referenceSource": "Default", "reference": "https://kartverket.no", "referenceType": "Uri"}
+    {"referenceSource": "Default", "reference": "acme:example:read", "referenceType": "MaskinportenScope"},
+    {"referenceSource": "Default", "reference": "https://example.com", "referenceType": "Uri"}
   ],
   "resourceType": "MaskinportenSchema",
-  "hasCompetentAuthority": {"organization": "123456789", "orgcode": "kv"}
+  "hasCompetentAuthority": {"organization": "123456789", "orgcode": "acme"}
 }`
 
 type response struct {
@@ -54,24 +54,24 @@ var _ = Describe("Client.GetMaskinportenSchema", func() {
 			_, _ = w.Write([]byte(res.body))
 		}))
 		DeferCleanup(server.Close)
-		client = altinn.NewClient(server.URL, server.Client(), "123456789", "kv", nil)
+		client = altinn.NewClient(server.URL, server.Client(), "123456789", "acme", nil)
 	})
 
-	It("returns Kartverket's MaskinportenSchema", func() {
-		responses["/resourceregistry/api/v1/resource/kv-matrikkel-brukernavn"] = response{http.StatusOK, matrikkelBrukernavn}
+	It("returns the organisation's MaskinportenSchema", func() {
+		responses["/resourceregistry/api/v1/resource/acme-example-api"] = response{http.StatusOK, exampleAPI}
 
-		schema, err := client.GetMaskinportenSchema(context.Background(), "kv-matrikkel-brukernavn")
+		schema, err := client.GetMaskinportenSchema(context.Background(), "acme-example-api")
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(schema).To(Equal(&altinn.MaskinportenSchema{
-			ResourceID:            "kv-matrikkel-brukernavn",
-			Scopes:                []string{"kartverk:matrikkel:brukernavn"},
-			Title:                 altinn.MultilingualText{En: "Cadastre API", Nb: "Matrikkel API", Nn: "Matrikkel API"},
-			Description:           altinn.MultilingualText{En: "The Cadastre", Nb: "Matrikkelen", Nn: "Matrikkelen"},
+			ResourceID:            "acme-example-api",
+			Scopes:                []string{"acme:example:read"},
+			Title:                 altinn.MultilingualText{En: "Example API", Nb: "Eksempel-API", Nn: "Eksempel-API"},
+			Description:           altinn.MultilingualText{En: "The example", Nb: "Eksempelet", Nn: "Eksempelet"},
 			DelegationDescription: altinn.MultilingualText{En: "Allows", Nb: "Gir", Nn: "Gir"},
-			Homepage:              "https://kartverket.no/matrikkel",
-			ContactPoints:         []altinn.ContactPoint{{Category: "Kundesenter", Email: "post@kartverket.no"}},
-			Keywords:              []altinn.Keyword{{Word: "matrikkel", Language: "nb"}},
+			Homepage:              "https://example.com/api",
+			ContactPoints:         []altinn.ContactPoint{{Category: "Kundesenter", Email: "post@example.com"}},
+			Keywords:              []altinn.Keyword{{Word: "eksempel", Language: "nb"}},
 			Status:                "Completed",
 		}))
 		Expect(requests).To(HaveLen(1))
