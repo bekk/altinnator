@@ -263,9 +263,22 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 			resource.Annotations = map[string]string{"altinnator.kartverket.no/resync": "true"}
 		}),
 		Entry("when it has never been synced", func() { markReady() }),
-		Entry("when it is not ready", func() {
+		Entry("when the last sync failed", func() {
 			syncedAgo(time.Hour)
 			resource.Status.Conditions[0].Status = metav1.ConditionFalse
+			resource.Status.Conditions[0].Reason = "Failed"
+		}),
+		Entry("when Altinn would not take it, but the spec has changed", func() {
+			syncedAgo(time.Hour)
+			resource.Status.Conditions[0].Status = metav1.ConditionFalse
+			resource.Status.Conditions[0].Reason = "Rejected"
+			resource.Generation = 2
+		}),
+		Entry("when Altinn would not take it, but the resync annotation is set", func() {
+			syncedAgo(time.Hour)
+			resource.Status.Conditions[0].Status = metav1.ConditionFalse
+			resource.Status.Conditions[0].Reason = "Rejected"
+			resource.Annotations = map[string]string{"altinnator.kartverket.no/resync": "true"}
 		}),
 	)
 
@@ -404,6 +417,33 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 			registry.getErr = fmt.Errorf("resource acme-example-api is a MaskinportenSchema owned by 987654321: %w",
 				altinn.ErrTaken)
 		}, "Taken", "owned by 987654321"),
+	)
+
+	DescribeTable("reads Altinn only once when Altinn will never take the resource as it is",
+		func(setUp func()) {
+			resource.Annotations = map[string]string{"altinnator.kartverket.no/resync": "true"}
+			setUp()
+			_, err := reconcile()
+			Expect(err).NotTo(HaveOccurred())
+			Expect(registry.reads).To(Equal(1))
+
+			// Like the event from removing the annotation, or a restart
+			result, err := reconcile()
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.IsZero()).To(BeTrue())
+			Expect(registry.reads).To(Equal(1))
+		},
+		Entry("when Altinn rejects it", func() {
+			registry.createErr = fmt.Errorf("responded 400: %w", altinn.ErrRejected)
+		}),
+		Entry("when another resource has the id", func() {
+			registry.getErr = fmt.Errorf("resource acme-example-api is owned by 987654321: %w", altinn.ErrTaken)
+		}),
+		Entry("when it is withdrawn in Altinn", func() {
+			registry.inAltinn = sameAsSpec()
+			registry.inAltinn.Status = "Withdrawn"
+		}),
 	)
 
 	DescribeTable("writes nothing to a resource withdrawn in Altinn",

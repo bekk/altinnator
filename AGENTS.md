@@ -18,8 +18,8 @@ test and lint it.
   old, or the resource has the `altinnator.kartverket.no/resync` annotation. A resource in sync is looked at every
   8 hours to check this. The annotation is removed once the sync succeeds or Altinn will never take the resource as
   it is, and kept while a sync that may succeed is tried again.
-- A resource Altinn will never take as it is (Ready reason `Rejected`, `Taken` or `Withdrawn`) isn't looked at
-  again until its spec or annotations change, or Altinnator restarts.
+- For a resource Altinn will never take as it is (Ready reason `Rejected`, `Taken` or `Withdrawn`), Altinn isn't
+  read again until its spec changes or it gets the resync annotation, not even when Altinnator restarts.
 - Every `MaskinportenSchemaResource` gets the same fixed policy. Policies for `GenericAccessResource` are not decided
   yet.
 - A webhook refuses a new `MaskinportenSchemaResource` whose `resourceId` another one in the cluster uses.
