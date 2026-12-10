@@ -98,6 +98,7 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 			},
 		}
 		registry = &fakeRegistry{}
+		kubeClient = nil
 	})
 
 	sameAsSpec := func() *altinn.MaskinportenSchema {
@@ -125,14 +126,17 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		resource.Status.SynchronizationTime = &metav1.Time{Time: time.Now().Add(-ago)}
 	}
 
+	// The client is kept between calls, so a call sees what the calls before it saved
 	reconcile := func() (ctrl.Result, error) {
-		scheme := runtime.NewScheme()
-		Expect(altinnatorv1alpha1.AddToScheme(scheme)).To(Succeed())
-		kubeClient = fake.NewClientBuilder().
-			WithScheme(scheme).
-			WithObjects(resource).
-			WithStatusSubresource(resource).
-			Build()
+		if kubeClient == nil {
+			scheme := runtime.NewScheme()
+			Expect(altinnatorv1alpha1.AddToScheme(scheme)).To(Succeed())
+			kubeClient = fake.NewClientBuilder().
+				WithScheme(scheme).
+				WithObjects(resource).
+				WithStatusSubresource(resource).
+				Build()
+		}
 		reconciler := &controller.MaskinportenSchemaResourceReconciler{Client: kubeClient, Registry: registry}
 		return reconciler.Reconcile(context.Background(), ctrl.Request{NamespacedName: key})
 	}
@@ -312,6 +316,9 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		Expect(registry.updated).To(BeEmpty())
 
 		registry.inAltinn.Title.Nb = "Endret i Altinn"
+		stale := saved()
+		stale.Status.SynchronizationTime = &metav1.Time{Time: time.Now().Add(-8 * 24 * time.Hour)}
+		Expect(kubeClient.Status().Update(context.Background(), stale)).To(Succeed())
 		_, err = reconcile()
 
 		Expect(err).NotTo(HaveOccurred())
