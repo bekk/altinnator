@@ -8,13 +8,13 @@ spec:
   steps:
   - try:
     - apply:
-        file: ../brukernavn.yaml
+        file: ../example-api.yaml
     - assert:
         resource:
           apiVersion: altinnator.kartverket.no/v1alpha1
           kind: MaskinportenSchemaResource
           metadata:
-            name: brukernavn
+            name: example-api
           status:
             (conditions[?type == 'Ready']):
             - status: 'True'
@@ -25,15 +25,15 @@ spec:
           apiVersion: altinnator.kartverket.no/v1alpha1
           kind: MaskinportenSchemaResource
           metadata:
-            name: brukernavn
+            name: example-api
           spec:
-            title: {en: Cadastre usernames API, nb: Matrikkel-brukernavn-API, nn: Matrikkel-brukarnamn-API}
+            title: {en: Example API v2, nb: Eksempel-API v2, nn: Eksempel-API v2}
     - assert:
         resource:
           apiVersion: altinnator.kartverket.no/v1alpha1
           kind: MaskinportenSchemaResource
           metadata:
-            name: brukernavn
+            name: example-api
           status:
             (conditions[?type == 'Ready']):
             - status: 'True'
@@ -44,5 +44,5 @@ spec:
         check:
           ($error == null): true
           (json_parse($stdout)):
-            title: {en: Cadastre usernames API, nb: Matrikkel-brukernavn-API, nn: Matrikkel-brukarnamn-API}
-            description: {en: The Cadastre, nb: Matrikkelen, nn: Matrikkelen}
+            title: {en: Example API v2, nb: Eksempel-API v2, nn: Eksempel-API v2}
+            description: {en: An API to test with, nb: Et API å teste med, nn: Eit API å teste med}

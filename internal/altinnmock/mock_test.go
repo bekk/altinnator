@@ -55,15 +55,15 @@ var _ = Describe("Changing a resource directly in the mock", func() {
 	})
 
 	It("gives a resource a policy that Altinn's API then returns, without Altinn's checks", func() {
-		Expect(mock.SetResource(resource("kv-test"))).To(Succeed())
+		Expect(mock.SetResource(resource("acme-test"))).To(Succeed())
 
-		Expect(mock.SetPolicy("kv-test", []byte("not xml"))).To(Succeed())
+		Expect(mock.SetPolicy("acme-test", []byte("not xml"))).To(Succeed())
 
-		Expect(readPolicy("kv-test").body).To(Equal("not xml"))
+		Expect(readPolicy("acme-test").body).To(Equal("not xml"))
 	})
 
 	It("refuses a policy for a resource it does not have", func() {
-		Expect(mock.SetPolicy("kv-nothing", []byte("not xml"))).To(HaveOccurred())
+		Expect(mock.SetPolicy("acme-nothing", []byte("not xml"))).To(HaveOccurred())
 	})
 })
 
@@ -73,46 +73,46 @@ func put(path, body string) response {
 
 var _ = Describe("Changing a resource in the mock over HTTP, as tests in a cluster do", func() {
 	It("sets the resource like SetResource, without a token", func() {
-		Expect(mock.SetResource(resource("kv-test"))).To(Succeed())
-		first, _ := mock.Resource("kv-test")
+		Expect(mock.SetResource(resource("acme-test"))).To(Succeed())
+		first, _ := mock.Resource("acme-test")
 
-		answer := put("/mock/resource/kv-test", `{"identifier": "kv-test", "status": "Withdrawn"}`)
+		answer := put("/mock/resource/acme-test", `{"identifier": "acme-test", "status": "Withdrawn"}`)
 
 		Expect(answer.status).To(Equal(http.StatusNoContent))
-		Expect(fetch("kv-test")).To(HaveKeyWithValue("status", "Withdrawn"))
-		Expect(fetch("kv-test")).NotTo(HaveKey("title"))
-		Expect(fetch("kv-test")["versionId"]).To(BeNumerically(">", first["versionId"]))
+		Expect(fetch("acme-test")).To(HaveKeyWithValue("status", "Withdrawn"))
+		Expect(fetch("acme-test")).NotTo(HaveKey("title"))
+		Expect(fetch("acme-test")["versionId"]).To(BeNumerically(">", first["versionId"]))
 	})
 
 	It("makes a resource it does not have", func() {
-		Expect(put("/mock/resource/kv-test", `{"identifier": "kv-test"}`).status).To(Equal(http.StatusNoContent))
+		Expect(put("/mock/resource/acme-test", `{"identifier": "acme-test"}`).status).To(Equal(http.StatusNoContent))
 
-		Expect(fetch("kv-test")).To(HaveKeyWithValue("identifier", "kv-test"))
+		Expect(fetch("acme-test")).To(HaveKeyWithValue("identifier", "acme-test"))
 	})
 
 	DescribeTable("refuses a resource that is not the one in the path",
 		func(body string) {
-			answer := put("/mock/resource/kv-test", body)
+			answer := put("/mock/resource/acme-test", body)
 
 			Expect(answer.status).To(Equal(http.StatusBadRequest))
-			_, found := mock.Resource("kv-test")
+			_, found := mock.Resource("acme-test")
 			Expect(found).To(BeFalse())
 		},
-		Entry("another identifier", `{"identifier": "kv-other"}`),
+		Entry("another identifier", `{"identifier": "acme-other"}`),
 		Entry("no identifier", `{"status": "Withdrawn"}`),
 		Entry("not JSON", `not json`),
 	)
 
 	It("sets the policy like SetPolicy, without a token", func() {
-		Expect(mock.SetResource(resource("kv-test"))).To(Succeed())
+		Expect(mock.SetResource(resource("acme-test"))).To(Succeed())
 
-		answer := put("/mock/resource/kv-test/policy", "not xml")
+		answer := put("/mock/resource/acme-test/policy", "not xml")
 
 		Expect(answer.status).To(Equal(http.StatusNoContent))
-		Expect(readPolicy("kv-test").body).To(Equal("not xml"))
+		Expect(readPolicy("acme-test").body).To(Equal("not xml"))
 	})
 
 	It("refuses a policy for a resource it does not have", func() {
-		Expect(put("/mock/resource/kv-nothing/policy", "not xml").status).To(Equal(http.StatusNotFound))
+		Expect(put("/mock/resource/acme-nothing/policy", "not xml").status).To(Equal(http.StatusNotFound))
 	})
 })

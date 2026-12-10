@@ -12,21 +12,21 @@ spec:
           apiVersion: altinnator.kartverket.no/v1alpha1
           kind: MaskinportenSchemaResource
           metadata:
-            name: brukernavn
+            name: example-api
           spec:
             resourceId: ($namespace)
             # Altinn takes only scopes with one of the organisation's prefixes, and the mock's organisation has acme
             scopes:
-            - matrikkel:brukernavn
-            title: {en: Cadastre API, nb: Matrikkel-API, nn: Matrikkel-API}
-            description: {en: The Cadastre, nb: Matrikkelen, nn: Matrikkelen}
+            - example:read
+            title: {en: Example API, nb: Eksempel-API, nn: Eksempel-API}
+            description: {en: An API to test with, nb: Et API å teste med, nn: Eit API å teste med}
             delegationDescription: {en: Gives access, nb: Gir tilgang, nn: Gir tilgang}
     - assert:
         resource:
           apiVersion: altinnator.kartverket.no/v1alpha1
           kind: MaskinportenSchemaResource
           metadata:
-            name: brukernavn
+            name: example-api
           status:
             (conditions[?type == 'Ready']):
             - status: 'False'
