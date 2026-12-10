@@ -21,6 +21,13 @@ import (
 
 const readyCondition = "Ready"
 
+// Ready reasons for a resource Altinn will never take as it is
+const (
+	reasonRejected  = "Rejected"
+	reasonTaken     = "Taken"
+	reasonWithdrawn = "Withdrawn"
+)
+
 // Altinn's status for a resource that is not visible and cannot be delegated
 const statusWithdrawn = "Withdrawn"
 
@@ -84,6 +91,9 @@ func (r *MaskinportenSchemaResourceReconciler) Reconcile(ctx context.Context, re
 	if upToDate(resource) {
 		return ctrl.Result{RequeueAfter: requeueInterval}, nil
 	}
+	if refused(resource) {
+		return ctrl.Result{}, nil
+	}
 
 	syncErr := r.sync(ctx, resource)
 	if err := r.report(ctx, resource, syncErr); err != nil {
@@ -107,6 +117,15 @@ func upToDate(resource *altinnatorv1alpha1.MaskinportenSchemaResource) bool {
 	_, resync := resource.Annotations[resyncAnnotation]
 	return ready != nil && ready.Status == metav1.ConditionTrue && ready.ObservedGeneration == resource.Generation &&
 		lastSync != nil && time.Since(lastSync.Time) < staleSyncThreshold && !resync
+}
+
+// refused says whether Altinn will never take the resource as it is, and neither a new spec nor the resync annotation
+// asks to try again
+func refused(resource *altinnatorv1alpha1.MaskinportenSchemaResource) bool {
+	ready := meta.FindStatusCondition(resource.Status.Conditions, readyCondition)
+	_, resync := resource.Annotations[resyncAnnotation]
+	return ready != nil && ready.ObservedGeneration == resource.Generation && !resync &&
+		slices.Contains([]string{reasonRejected, reasonTaken, reasonWithdrawn}, ready.Reason)
 }
 
 func (r *MaskinportenSchemaResourceReconciler) removeResyncAnnotation(
@@ -168,13 +187,13 @@ func (r *MaskinportenSchemaResourceReconciler) report(
 	synced := err == nil
 	switch {
 	case errors.Is(err, altinn.ErrRejected):
-		ready.Status, ready.Reason, ready.Message = metav1.ConditionFalse, "Rejected", err.Error()
+		ready.Status, ready.Reason, ready.Message = metav1.ConditionFalse, reasonRejected, err.Error()
 		err = nil
 	case errors.Is(err, altinn.ErrTaken):
-		ready.Status, ready.Reason, ready.Message = metav1.ConditionFalse, "Taken", err.Error()
+		ready.Status, ready.Reason, ready.Message = metav1.ConditionFalse, reasonTaken, err.Error()
 		err = nil
 	case errors.Is(err, errWithdrawn):
-		ready.Status, ready.Reason, ready.Message = metav1.ConditionFalse, "Withdrawn", err.Error()
+		ready.Status, ready.Reason, ready.Message = metav1.ConditionFalse, reasonWithdrawn, err.Error()
 		err = nil
 	case err != nil:
 		ready.Status, ready.Reason, ready.Message = metav1.ConditionFalse, "Failed", err.Error()
