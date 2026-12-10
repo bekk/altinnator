@@ -44,7 +44,7 @@ It will handle two kinds, both in `altinnator.kartverket.no/v1alpha1`:
 | `MaskinportenSchemaResource` | A resource that gives access to Maskinporten scopes |
 | `GenericAccessResource`      | A resource for other access in Altinn               |
 
-Altinnator is under development, and neither kind is in place yet.
+Altinnator is under development: `MaskinportenSchemaResource` is in place, and `GenericAccessResource` is not yet.
 
 ---
 
