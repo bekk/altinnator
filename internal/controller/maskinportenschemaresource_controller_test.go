@@ -75,7 +75,7 @@ func (f *fakeRegistry) SetMaskinportenSchemaPolicy(_ context.Context, id string)
 }
 
 var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
-	key := types.NamespacedName{Namespace: "matrikkel", Name: "brukernavn"}
+	key := types.NamespacedName{Namespace: "team", Name: "example-api"}
 
 	var (
 		resource   *altinnatorv1alpha1.MaskinportenSchemaResource
@@ -87,14 +87,14 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		resource = &altinnatorv1alpha1.MaskinportenSchemaResource{
 			ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name, Generation: 1},
 			Spec: altinnatorv1alpha1.MaskinportenSchemaResourceSpec{
-				ResourceID:            "kv-matrikkel-brukernavn",
-				Scopes:                []string{"kartverk:matrikkel:brukernavn"},
-				Title:                 altinnatorv1alpha1.MultilingualText{En: "Cadastre API", Nb: "Matrikkel API", Nn: "Matrikkel API"},
-				Description:           altinnatorv1alpha1.MultilingualText{En: "The Cadastre", Nb: "Matrikkelen", Nn: "Matrikkelen"},
+				ResourceID:            "acme-example-api",
+				Scopes:                []string{"acme:example:read"},
+				Title:                 altinnatorv1alpha1.MultilingualText{En: "Example API", Nb: "Eksempel-API", Nn: "Eksempel-API"},
+				Description:           altinnatorv1alpha1.MultilingualText{En: "An API to test with", Nb: "Et API å teste med", Nn: "Eit API å teste med"},
 				DelegationDescription: altinnatorv1alpha1.MultilingualText{En: "Allows", Nb: "Gir", Nn: "Gir"},
-				Homepage:              "https://kartverket.no/matrikkel",
-				ContactPoints:         []altinnatorv1alpha1.ContactPoint{{Category: "Kundesenter", Email: "post@kartverket.no"}},
-				Keywords:              []altinnatorv1alpha1.Keyword{{Word: "matrikkel", Language: "nb"}},
+				Homepage:              "https://example.no/api",
+				ContactPoints:         []altinnatorv1alpha1.ContactPoint{{Category: "Kundesenter", Email: "support@example.no"}},
+				Keywords:              []altinnatorv1alpha1.Keyword{{Word: "eksempel", Language: "nb"}},
 			},
 		}
 		registry = &fakeRegistry{}
@@ -102,14 +102,14 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 
 	sameAsSpec := func() *altinn.MaskinportenSchema {
 		return &altinn.MaskinportenSchema{
-			ResourceID:            "kv-matrikkel-brukernavn",
-			Scopes:                []string{"kartverk:matrikkel:brukernavn"},
-			Title:                 altinn.MultilingualText{En: "Cadastre API", Nb: "Matrikkel API", Nn: "Matrikkel API"},
-			Description:           altinn.MultilingualText{En: "The Cadastre", Nb: "Matrikkelen", Nn: "Matrikkelen"},
+			ResourceID:            "acme-example-api",
+			Scopes:                []string{"acme:example:read"},
+			Title:                 altinn.MultilingualText{En: "Example API", Nb: "Eksempel-API", Nn: "Eksempel-API"},
+			Description:           altinn.MultilingualText{En: "An API to test with", Nb: "Et API å teste med", Nn: "Eit API å teste med"},
 			DelegationDescription: altinn.MultilingualText{En: "Allows", Nb: "Gir", Nn: "Gir"},
-			Homepage:              "https://kartverket.no/matrikkel",
-			ContactPoints:         []altinn.ContactPoint{{Category: "Kundesenter", Email: "post@kartverket.no"}},
-			Keywords:              []altinn.Keyword{{Word: "matrikkel", Language: "nb"}},
+			Homepage:              "https://example.no/api",
+			ContactPoints:         []altinn.ContactPoint{{Category: "Kundesenter", Email: "support@example.no"}},
+			Keywords:              []altinn.Keyword{{Word: "eksempel", Language: "nb"}},
 		}
 	}
 
@@ -151,16 +151,16 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		_, err := reconcile()
 
 		Expect(err).NotTo(HaveOccurred())
-		Expect(registry.created).To(Equal([]write{{"kv-matrikkel-brukernavn", altinn.MaskinportenSchemaContent{
-			Scopes:                []string{"kartverk:matrikkel:brukernavn"},
-			Title:                 altinn.MultilingualText{En: "Cadastre API", Nb: "Matrikkel API", Nn: "Matrikkel API"},
-			Description:           altinn.MultilingualText{En: "The Cadastre", Nb: "Matrikkelen", Nn: "Matrikkelen"},
+		Expect(registry.created).To(Equal([]write{{"acme-example-api", altinn.MaskinportenSchemaContent{
+			Scopes:                []string{"acme:example:read"},
+			Title:                 altinn.MultilingualText{En: "Example API", Nb: "Eksempel-API", Nn: "Eksempel-API"},
+			Description:           altinn.MultilingualText{En: "An API to test with", Nb: "Et API å teste med", Nn: "Eit API å teste med"},
 			DelegationDescription: altinn.MultilingualText{En: "Allows", Nb: "Gir", Nn: "Gir"},
-			Homepage:              "https://kartverket.no/matrikkel",
-			ContactPoints:         []altinn.ContactPoint{{Category: "Kundesenter", Email: "post@kartverket.no"}},
-			Keywords:              []altinn.Keyword{{Word: "matrikkel", Language: "nb"}},
+			Homepage:              "https://example.no/api",
+			ContactPoints:         []altinn.ContactPoint{{Category: "Kundesenter", Email: "support@example.no"}},
+			Keywords:              []altinn.Keyword{{Word: "eksempel", Language: "nb"}},
 		}}}))
-		Expect(registry.policies).To(Equal([]string{"kv-matrikkel-brukernavn"}))
+		Expect(registry.policies).To(Equal([]string{"acme-example-api"}))
 		Expect(registry.updated).To(BeEmpty())
 		Expect(readyCondition()).To(PointTo(MatchFields(IgnoreExtras, Fields{
 			"Status": Equal(metav1.ConditionTrue), "Reason": Equal("Synced"), "ObservedGeneration": Equal(int64(1)),
@@ -177,13 +177,13 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(registry.updated).To(HaveLen(1))
-			Expect(registry.updated[0].id).To(Equal("kv-matrikkel-brukernavn"))
-			Expect(registry.updated[0].content.Title.Nb).To(Equal("Matrikkel API"))
+			Expect(registry.updated[0].id).To(Equal("acme-example-api"))
+			Expect(registry.updated[0].content.Title.Nb).To(Equal("Eksempel-API"))
 			Expect(registry.created).To(BeEmpty())
 			Expect(registry.policies).To(BeEmpty())
 			Expect(readyCondition().Status).To(Equal(metav1.ConditionTrue))
 		},
-		Entry("in the scopes", func(s *altinn.MaskinportenSchema) { s.Scopes = append(s.Scopes, "kartverk:matrikkel:adresse") }),
+		Entry("in the scopes", func(s *altinn.MaskinportenSchema) { s.Scopes = append(s.Scopes, "acme:example:write") }),
 		Entry("in the title", func(s *altinn.MaskinportenSchema) { s.Title.Nb = "Gammel tittel" }),
 		Entry("in the description", func(s *altinn.MaskinportenSchema) { s.Description.En = "Old" }),
 		Entry("in the delegation description", func(s *altinn.MaskinportenSchema) { s.DelegationDescription.Nn = "Gamal" }),
@@ -273,12 +273,12 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 	})
 
 	It("removes the resync annotation after syncing", func() {
-		resource.Annotations = map[string]string{"altinnator.kartverket.no/resync": "true", "team": "matrikkel"}
+		resource.Annotations = map[string]string{"altinnator.kartverket.no/resync": "true", "team": "example"}
 
 		_, err := reconcile()
 
 		Expect(err).NotTo(HaveOccurred())
-		Expect(saved().Annotations).To(Equal(map[string]string{"team": "matrikkel"}))
+		Expect(saved().Annotations).To(Equal(map[string]string{"team": "example"}))
 	})
 
 	It("removes the resync annotation when Altinn will never take the resource", func() {
@@ -295,7 +295,7 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		syncedAgo(time.Hour)
 		lastSync := resource.Status.SynchronizationTime.Rfc3339Copy()
 		resource.Annotations = map[string]string{"altinnator.kartverket.no/resync": "true"}
-		registry.getErr = errors.New("reading resource kv-matrikkel-brukernavn from Altinn: responded 503")
+		registry.getErr = errors.New("reading resource acme-example-api from Altinn: responded 503")
 
 		_, err := reconcile()
 
@@ -316,7 +316,7 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(registry.updated).To(HaveLen(1))
-		Expect(registry.updated[0].content.Title.Nb).To(Equal("Matrikkel API"))
+		Expect(registry.updated[0].content.Title.Nb).To(Equal("Eksempel-API"))
 	})
 
 	It("sets the policy again when it was changed in Altinn after the resource was ready", func() {
@@ -328,7 +328,7 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(registry.created).To(BeEmpty())
 		Expect(registry.updated).To(BeEmpty())
-		Expect(registry.policies).To(Equal([]string{"kv-matrikkel-brukernavn"}))
+		Expect(registry.policies).To(Equal([]string{"acme-example-api"}))
 		Expect(readyCondition().Status).To(Equal(metav1.ConditionTrue))
 	})
 
@@ -339,7 +339,7 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(registry.created).To(HaveLen(1))
-		Expect(registry.policies).To(Equal([]string{"kv-matrikkel-brukernavn"}))
+		Expect(registry.policies).To(Equal([]string{"acme-example-api"}))
 		Expect(readyCondition().Status).To(Equal(metav1.ConditionTrue))
 	})
 
@@ -370,9 +370,9 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 			registry.inAltinn.Status = "Withdrawn"
 		}, "Withdrawn", "withdrawn"),
 		Entry("when another resource has the id", func() {
-			registry.getErr = fmt.Errorf("resource kv-matrikkel-brukernavn is a MaskinportenSchema owned by 974760223: %w",
+			registry.getErr = fmt.Errorf("resource acme-example-api is a MaskinportenSchema owned by 987654321: %w",
 				altinn.ErrTaken)
-		}, "Taken", "owned by 974760223"),
+		}, "Taken", "owned by 987654321"),
 	)
 
 	DescribeTable("writes nothing to a resource withdrawn in Altinn",
@@ -402,7 +402,7 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 	})
 
 	It("shows the error in the status and tries again when Altinn fails", func() {
-		registry.createErr = errors.New("creating resource kv-matrikkel-brukernavn in Altinn: responded 503")
+		registry.createErr = errors.New("creating resource acme-example-api in Altinn: responded 503")
 
 		_, err := reconcile()
 
@@ -415,7 +415,7 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 	})
 
 	It("sets the policy on the next try when setting it failed after the resource was created", func() {
-		registry.policyErr = errors.New("setting the policy of resource kv-matrikkel-brukernavn in Altinn: responded 503")
+		registry.policyErr = errors.New("setting the policy of resource acme-example-api in Altinn: responded 503")
 
 		_, err := reconcile()
 
@@ -430,7 +430,7 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(registry.created).To(HaveLen(1))
 		Expect(registry.updated).To(BeEmpty())
-		Expect(registry.policies).To(Equal([]string{"kv-matrikkel-brukernavn", "kv-matrikkel-brukernavn"}))
+		Expect(registry.policies).To(Equal([]string{"acme-example-api", "acme-example-api"}))
 		Expect(readyCondition().Status).To(Equal(metav1.ConditionTrue))
 	})
 

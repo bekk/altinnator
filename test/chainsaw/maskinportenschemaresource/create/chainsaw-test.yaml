@@ -8,13 +8,13 @@ spec:
   steps:
   - try:
     - apply:
-        file: ../brukernavn.yaml
+        file: ../example-api.yaml
     - assert:
         resource:
           apiVersion: altinnator.kartverket.no/v1alpha1
           kind: MaskinportenSchemaResource
           metadata:
-            name: brukernavn
+            name: example-api
           status:
             (conditions[?type == 'Ready']):
             - status: 'True'
@@ -33,16 +33,16 @@ spec:
               orgcode: acme
             resourceReferences:
             - referenceType: MaskinportenScope
-              reference: acme:matrikkel:brukernavn
-            title: {en: Cadastre API, nb: Matrikkel-API, nn: Matrikkel-API}
-            description: {en: The Cadastre, nb: Matrikkelen, nn: Matrikkelen}
+              reference: acme:example:read
+            title: {en: Example API, nb: Eksempel-API, nn: Eksempel-API}
+            description: {en: An API to test with, nb: Et API å teste med, nn: Eit API å teste med}
             rightDescription: {en: Gives access, nb: Gir tilgang, nn: Gir tilgang}
-            homepage: https://kartverket.no/matrikkel
+            homepage: https://example.no/api
             contactPoints:
             - category: Kundesenter
-              email: post@kartverket.no
+              email: support@example.no
             keywords:
-            - word: matrikkel
+            - word: eksempel
               language: nb
             delegable: true
             visible: true

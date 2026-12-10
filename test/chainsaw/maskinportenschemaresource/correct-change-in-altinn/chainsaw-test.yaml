@@ -10,13 +10,13 @@ spec:
   steps:
   - try:
     - apply:
-        file: ../brukernavn.yaml
+        file: ../example-api.yaml
     - assert:
         resource:
           apiVersion: altinnator.kartverket.no/v1alpha1
           kind: MaskinportenSchemaResource
           metadata:
-            name: brukernavn
+            name: example-api
           status:
             (conditions[?type == 'Ready']):
             - status: 'True'
@@ -26,14 +26,14 @@ spec:
         content: |
           mock=/api/v1/namespaces/altinnator-system/services/altinn-mock:http/proxy
           kubectl get --raw "$mock/resourceregistry/api/v1/resource/$NAMESPACE" \
-            | jq '.title.nb = "Endret i Altinn" | .isPartOf = "kartverket"' \
+            | jq '.title.nb = "Endret i Altinn" | .isPartOf = "acme"' \
             | kubectl replace --raw "$mock/mock/resource/$NAMESPACE" -f -
     - patch:
         resource:
           apiVersion: altinnator.kartverket.no/v1alpha1
           kind: MaskinportenSchemaResource
           metadata:
-            name: brukernavn
+            name: example-api
             annotations:
               altinnator.kartverket.no/resync: 'true'
     - assert:
@@ -41,7 +41,7 @@ spec:
           apiVersion: altinnator.kartverket.no/v1alpha1
           kind: MaskinportenSchemaResource
           metadata:
-            name: brukernavn
+            name: example-api
             (annotations."altinnator.kartverket.no/resync" == null): true
           status:
             (conditions[?type == 'Ready']):
@@ -52,5 +52,5 @@ spec:
         check:
           ($error == null): true
           (json_parse($stdout)):
-            title: {en: Cadastre API, nb: Matrikkel-API, nn: Matrikkel-API}
-            isPartOf: kartverket
+            title: {en: Example API, nb: Eksempel-API, nn: Eksempel-API}
+            isPartOf: acme

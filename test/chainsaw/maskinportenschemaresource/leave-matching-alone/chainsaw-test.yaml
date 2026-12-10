@@ -8,13 +8,13 @@ spec:
   steps:
   - try:
     - apply:
-        file: ../brukernavn.yaml
+        file: ../example-api.yaml
     - assert:
         resource:
           apiVersion: altinnator.kartverket.no/v1alpha1
           kind: MaskinportenSchemaResource
           metadata:
-            name: brukernavn
+            name: example-api
           status:
             (conditions[?type == 'Ready']):
             - status: 'True'
@@ -29,7 +29,7 @@ spec:
           apiVersion: altinnator.kartverket.no/v1alpha1
           kind: MaskinportenSchemaResource
           metadata:
-            name: brukernavn
+            name: example-api
             annotations:
               altinnator.kartverket.no/resync: 'true'
     # Altinnator removes the annotation once it has read Altinn and made it match
@@ -38,7 +38,7 @@ spec:
           apiVersion: altinnator.kartverket.no/v1alpha1
           kind: MaskinportenSchemaResource
           metadata:
-            name: brukernavn
+            name: example-api
             (annotations."altinnator.kartverket.no/resync" == null): true
     # Altinn makes a new version for every write
     - script:

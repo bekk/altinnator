@@ -14,28 +14,28 @@ spec:
           {
             "identifier": "$NAMESPACE",
             "resourceType": "MaskinportenSchema",
-            "hasCompetentAuthority": {"organization": "981544315", "orgcode": "slf"},
+            "hasCompetentAuthority": {"organization": "987654321", "orgcode": "other"},
             "title": {"en": "Forest measures", "nb": "Skogtiltak", "nn": "Skogtiltak"}
           }
           EOF
     - apply:
-        file: ../brukernavn.yaml
+        file: ../example-api.yaml
     - assert:
         resource:
           apiVersion: altinnator.kartverket.no/v1alpha1
           kind: MaskinportenSchemaResource
           metadata:
-            name: brukernavn
+            name: example-api
           status:
             (conditions[?type == 'Ready']):
             - status: 'False'
               reason: Taken
-              (contains(message, 'owned by 981544315')): true
+              (contains(message, 'owned by 987654321')): true
     - script:
         content: kubectl get --raw "/api/v1/namespaces/altinnator-system/services/altinn-mock:http/proxy/resourceregistry/api/v1/resource/$NAMESPACE"
         check:
           ($error == null): true
           (json_parse($stdout)):
             hasCompetentAuthority:
-              organization: '981544315'
+              organization: '987654321'
             title: {en: Forest measures, nb: Skogtiltak, nn: Skogtiltak}
