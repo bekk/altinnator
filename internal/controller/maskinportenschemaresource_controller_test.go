@@ -19,6 +19,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
 type write struct {
@@ -78,9 +79,10 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 	key := types.NamespacedName{Namespace: "team", Name: "example-api"}
 
 	var (
-		resource   *altinnatorv1alpha1.MaskinportenSchemaResource
-		registry   *fakeRegistry
-		kubeClient client.Client
+		resource     *altinnatorv1alpha1.MaskinportenSchemaResource
+		registry     *fakeRegistry
+		interceptors interceptor.Funcs
+		kubeClient   client.Client
 	)
 
 	BeforeEach(func() {
@@ -98,6 +100,7 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 			},
 		}
 		registry = &fakeRegistry{}
+		interceptors = interceptor.Funcs{}
 		kubeClient = nil
 	})
 
@@ -135,6 +138,7 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 				WithScheme(scheme).
 				WithObjects(resource).
 				WithStatusSubresource(resource).
+				WithInterceptorFuncs(interceptors).
 				Build()
 		}
 		reconciler := &controller.MaskinportenSchemaResourceReconciler{Client: kubeClient, Registry: registry}
@@ -293,6 +297,26 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(saved().Annotations).NotTo(HaveKey("altinnator.kartverket.no/resync"))
+	})
+
+	It("keeps an annotation added during the sync, and tries again", func() {
+		resource.Annotations = map[string]string{"altinnator.kartverket.no/resync": "true"}
+		interceptors.Patch = func(
+			ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption,
+		) error {
+			current := new(altinnatorv1alpha1.MaskinportenSchemaResource)
+			Expect(c.Get(ctx, key, current)).To(Succeed())
+			current.Annotations["team"] = "example"
+			Expect(c.Update(ctx, current)).To(Succeed())
+			return c.Patch(ctx, obj, patch, opts...)
+		}
+
+		_, err := reconcile()
+
+		Expect(saved().Annotations).To(Equal(map[string]string{
+			"altinnator.kartverket.no/resync": "true", "team": "example",
+		}))
+		Expect(err).To(HaveOccurred())
 	})
 
 	It("keeps the resync annotation and the time of the last sync when the sync fails", func() {
