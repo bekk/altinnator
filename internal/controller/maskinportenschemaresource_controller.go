@@ -116,7 +116,9 @@ func (r *MaskinportenSchemaResourceReconciler) removeResyncAnnotation(
 	if _, ok := resource.Annotations[resyncAnnotation]; !ok {
 		return nil
 	}
-	patch := client.MergeFrom(resource.DeepCopy())
+	// Without the lock, removing the only annotation sends annotations: null, which would also remove any added
+	// since the resource was read
+	patch := client.MergeFromWithOptions(resource.DeepCopy(), client.MergeFromWithOptimisticLock{})
 	delete(resource.Annotations, resyncAnnotation)
 	if err := r.Patch(ctx, resource, patch); err != nil {
 		return fmt.Errorf("failed to remove the %s annotation: %w", resyncAnnotation, err)
