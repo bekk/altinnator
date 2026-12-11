@@ -4,9 +4,12 @@ import (
 	"crypto/tls"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 
+	"github.com/kartverket/altinnator/pkg/altinn"
+	"github.com/kartverket/altinnator/pkg/altinn/auth"
 	"github.com/kartverket/altinnator/pkg/envvar"
 	"go.uber.org/zap/zapcore"
 
@@ -159,8 +162,17 @@ func main() {
 		os.Exit(1)
 	}
 
+	env := envvar.Get()
+	altinnHTTPClient := &http.Client{Timeout: env.AltinnTimeout}
+	tokens := auth.NewProvider(
+		auth.Config{TexasTokenURL: auth.TexasTokenURL, PlatformBaseURL: env.AltinnPlatformBaseURL},
+		altinnHTTPClient,
+	)
 	if err = (&controller.MaskinportenSchemaResourceReconciler{
 		Client: mgr.GetClient(),
+		Registry: altinn.NewClient(
+			env.AltinnPlatformBaseURL, altinnHTTPClient, env.AltinnOrgNumber, env.AltinnOrgCode, tokens,
+		),
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "MaskinportenSchemaResource")
 		os.Exit(1)

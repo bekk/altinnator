@@ -38,7 +38,11 @@ files in `config/manager/base` hold the configuration:
 - `.env` becomes the ConfigMap `altinnator-env`, Altinnator's configuration. `ALTINNATOR_ALTINN_PLATFORM_BASE_URL`
   is where Altinnator reaches Altinn: the Altinn mock on `http://localhost:8090`, through the port-forward that
   `mise run compose:up` starts. In kind, `localhost` is the pod itself, so `deployment.yaml` sets it to
-  `http://altinn-mock:8090`, the mock that `mise run deploy` runs in the cluster.
+  `http://altinn-mock:8090`, the mock that `mise run deploy` runs in the cluster. `ALTINNATOR_ALTINN_ORG_NUMBER` and
+  `ALTINNATOR_ALTINN_ORG_CODE` name the organization that owns the resources: here the mock's made-up organization,
+  `123456789` with org code `acme`. It must be the organization of the Maskinporten client in `texas.env`, since
+  Altinn only lets a token change its own organization's resources.
+  `ALTINNATOR_ALTINN_TIMEOUT` is how long Altinnator waits for one request to Altinn, 30 seconds unless set.
 - `texas.env` becomes the ConfigMap `altinnator-texas`, Texas's settings that are not secret: the Maskinporten client
   ID, the addresses Texas listens on, and the well-known URL where Texas finds Maskinporten, which in kind is the
   Altinn mock at `http://altinn-mock:8090`. [compose.yaml](compose.yaml) reads it and `maskinporten.env` too, and only
@@ -122,8 +126,10 @@ mise run test
   Docker Desktop on its own. With Colima, set
   `DOCKER_HOST=unix://$HOME/.colima/default/docker.sock` and `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
 
-- End-to-end tests use [Chainsaw](https://kyverno.github.io/chainsaw/). They need the controller running
-  (`mise run dev:run`, IDE, or `mise run deploy`):
+- End-to-end tests use [Chainsaw](https://kyverno.github.io/chainsaw/). They need Altinnator running against the
+  Altinn mock in kind: `mise run deploy`, or `mise run dev:run` or the IDE together with `mise run compose:up`. They
+  read the mock, and change it like a change made in Altinn, through the API server, and need
+  [jq](https://jqlang.org/) on your `PATH`:
 
 ```bash
 mise run chainsaw:test-all

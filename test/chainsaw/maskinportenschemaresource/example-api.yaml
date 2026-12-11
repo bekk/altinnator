@@ -1,0 +1,19 @@
+apiVersion: altinnator.kartverket.no/v1alpha1
+kind: MaskinportenSchemaResource
+metadata:
+  name: example-api
+spec:
+  # A resource id is unique across Altinn, and the mock keeps every resource until it restarts
+  resourceId: ($namespace)
+  scopes:
+  - acme:example:read
+  title: {en: Example API, nb: Eksempel-API, nn: Eksempel-API}
+  description: {en: An API to test with, nb: Et API å teste med, nn: Eit API å teste med}
+  delegationDescription: {en: Gives access, nb: Gir tilgang, nn: Gir tilgang}
+  homepage: https://example.no/api
+  contactPoints:
+  - category: Kundesenter
+    email: support@example.no
+  keywords:
+  - word: eksempel
+    language: nb
