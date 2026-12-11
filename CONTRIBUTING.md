@@ -74,7 +74,8 @@ mise run dev:run
 For Altinnator on your host, `mise run compose:up` runs the Altinn mock in kind and port-forwards it to
 `localhost:8090`, and runs Texas with [compose.yaml](compose.yaml) on `localhost:3000`. Texas gets its Maskinporten
 tokens from the mock through the port-forward, at `host.docker.internal:8090`. The Texas image is pinned once, in
-`config/manager/kustomization.yaml`, and the task passes it to Compose:
+`config/manager/kustomization.yaml`, and the task passes it to Compose. The port-forward needs port 8090, so the task
+stops if another program listens on it:
 
 ```bash
 mise run compose:up     # stop with Ctrl+C, which also stops the port-forward
@@ -94,7 +95,8 @@ mise run undeploy   # remove the deployment
 
 ### Clean up the local cluster
 
-The local Kind cluster is created automatically and stays around between runs. When you no longer need it, or want to
+The local Kind cluster is created automatically and stays around between runs. Its node is a Docker container, so it
+stops when Docker does; the tasks that need the cluster start it again. When you no longer need it, or want to
 start from scratch, delete the cluster and everything in it with:
 
 ```bash
