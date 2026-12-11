@@ -31,6 +31,12 @@ An API that Kartverket offers through Maskinporten can be delegated in Altinn wh
 resource of type `MaskinportenSchema` for it. Other access in Altinn is described with a `GenericAccessResource`.
 With Altinnator, a team describes such a resource in YAML, and Altinnator makes Altinn match it.
 
+Altinnator reads a resource from Altinn again when its spec changes, and otherwise about once a week,
+overwriting changes made directly in Altinn. To have it read Altinn sooner, set the annotation
+`altinnator.kartverket.no/resync` on the resource. When Altinn will never take the resource as it is (its `Ready`
+condition is `False` with reason `Rejected`, `Taken` or `Withdrawn`), Altinnator stops reading Altinn for it until
+the spec changes or the annotation is set.
+
 It will handle two kinds, both in `altinnator.kartverket.no/v1alpha1`:
 
 | Kind                         | What it is                                          |
@@ -38,7 +44,7 @@ It will handle two kinds, both in `altinnator.kartverket.no/v1alpha1`:
 | `MaskinportenSchemaResource` | A resource that gives access to Maskinporten scopes |
 | `GenericAccessResource`      | A resource for other access in Altinn               |
 
-Altinnator is under development, and neither kind is in place yet.
+Altinnator is under development: `MaskinportenSchemaResource` is in place, and `GenericAccessResource` is not yet.
 
 ---
 

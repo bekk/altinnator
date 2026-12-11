@@ -137,3 +137,41 @@ var _ = Describe("Setting a policy", func() {
 			To(Equal(http.StatusUnauthorized))
 	})
 })
+
+func readPolicy(id string) response { return get(resourcePath + "/" + id + "/policy") }
+
+var _ = Describe("Reading a policy", func() {
+	BeforeEach(func() {
+		Expect(mock.SetResource(resource("acme-test"))).To(Succeed())
+	})
+
+	It("returns the policy last set, as it was sent, to anyone", func() {
+		Expect(upload("acme-test", policy(rule("acme-test"))).status).To(Equal(http.StatusCreated))
+		newest := policy(rule("acme-test"), rule("acme-test"))
+		Expect(upload("acme-test", newest).status).To(Equal(http.StatusCreated))
+
+		answer := readPolicy("acme-test")
+
+		Expect(answer.status).To(Equal(http.StatusOK))
+		Expect(answer.mediaType()).To(Equal("text/xml"))
+		Expect(answer.body).To(Equal(*newest))
+	})
+
+	It("keeps the policy it had when it refuses a new one", func() {
+		accepted := policy(rule("acme-test"))
+		Expect(upload("acme-test", accepted).status).To(Equal(http.StatusCreated))
+		Expect(upload("acme-test", policy(rule("acme-other"))).status).To(Equal(http.StatusBadRequest))
+
+		Expect(readPolicy("acme-test").body).To(Equal(*accepted))
+	})
+
+	It("finds no policy for a resource without one, or for an unknown resource", func() {
+		without := readPolicy("acme-test")
+		unknown := readPolicy("acme-nothing")
+
+		Expect(without.status).To(Equal(http.StatusNotFound))
+		Expect(without.body).To(Equal(`"Unable to find requested policy"`))
+		Expect(unknown.status).To(Equal(http.StatusNotFound))
+		Expect(unknown.body).To(Equal(`"Unable to find resource"`))
+	})
+})

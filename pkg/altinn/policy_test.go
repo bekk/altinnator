@@ -108,6 +108,15 @@ var _ = Describe("Client.SetMaskinportenSchemaPolicy", func() {
 		Expect(writes).To(BeEmpty())
 	})
 
+	It("fails with an error worth trying again when Altinn answers 400, since the policy is always the same", func() {
+		policyStatus = http.StatusBadRequest
+
+		err := client.SetMaskinportenSchemaPolicy(context.Background(), "kv-matrikkel-brukernavn")
+
+		Expect(err).To(MatchError(ContainSubstring("responded 400")))
+		Expect(err).NotTo(MatchError(altinn.ErrRejected))
+	})
+
 	It("tells the token provider when Altinn refuses the token", func() {
 		policyStatus = http.StatusUnauthorized
 
@@ -189,7 +198,7 @@ var _ = Describe("Client.HasMaskinportenSchemaPolicy", func() {
 	It("fails without calling Altinn when the id is one of Altinn's routes", func() {
 		_, err := client.HasMaskinportenSchemaPolicy(context.Background(), "search")
 
-		Expect(err).To(HaveOccurred())
+		Expect(err).To(MatchError(altinn.ErrRejected))
 		Expect(requests).To(BeEmpty())
 	})
 })
