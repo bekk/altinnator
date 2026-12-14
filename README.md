@@ -32,8 +32,9 @@ resource of type `MaskinportenSchema` for it. Other access in Altinn is describe
 Altinnator, a team describes such a resource in YAML, and Altinnator makes Altinn match it. Deleting the custom
 resource leaves the resource in Altinn as it is, so a team can move it to another namespace or stop using Altinnator.
 With `deletionPolicy: Withdraw`, deleting it withdraws the resource in Altinn instead, and its id can never be used
-again. If Altinn rejects the withdrawal, the custom resource stays with Altinn's answer in its `Ready` condition, and
-changing `deletionPolicy` to `Retain` lets it go.
+again. If Altinn rejects the withdrawal, the custom resource stays with Altinn's answer in its `Ready` condition (reason
+`WithdrawRejected`), and Altinnator does not try again until the spec changes. Changing `deletionPolicy` to `Retain`
+lets it go.
 
 Altinnator reads a resource from Altinn again when its spec changes, and otherwise about once a week,
 overwriting changes made directly in Altinn. To have it read Altinn sooner, set the annotation
