@@ -704,12 +704,12 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 var _ = Describe("MaskinportenSchemaResourceReconciler in the manager", func() {
 	It("makes a new MaskinportenSchemaResource ready", func() {
 		resource := &altinnatorv1alpha1.MaskinportenSchemaResource{
-			ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "brukernavn"},
+			ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "example-api"},
 			Spec: altinnatorv1alpha1.MaskinportenSchemaResourceSpec{
-				ResourceID:            "kv-matrikkel-brukernavn",
-				Scopes:                []string{"kartverk:matrikkel:brukernavn"},
-				Title:                 altinnatorv1alpha1.MultilingualText{En: "Cadastre API", Nb: "Matrikkel API", Nn: "Matrikkel API"},
-				Description:           altinnatorv1alpha1.MultilingualText{En: "The Cadastre", Nb: "Matrikkelen", Nn: "Matrikkelen"},
+				ResourceID:            "acme-example-api",
+				Scopes:                []string{"acme:example:read"},
+				Title:                 altinnatorv1alpha1.MultilingualText{En: "Example API", Nb: "Eksempel-API", Nn: "Eksempel-API"},
+				Description:           altinnatorv1alpha1.MultilingualText{En: "An API to test with", Nb: "Et API å teste med", Nn: "Eit API å teste med"},
 				DelegationDescription: altinnatorv1alpha1.MultilingualText{En: "Allows", Nb: "Gir", Nn: "Gir"},
 			},
 		}
