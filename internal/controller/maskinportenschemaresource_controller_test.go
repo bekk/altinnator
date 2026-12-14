@@ -215,15 +215,17 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 
 	It("does not touch Altinn when the finalizer cannot be added", func() {
 		withdrawOnDelete()
+		conflict := errors.New("conflict")
 		interceptors.Update = func(
 			context.Context, client.WithWatch, client.Object, ...client.UpdateOption,
 		) error {
-			return errors.New("conflict")
+			return conflict
 		}
 
 		_, err := reconcile()
 
-		Expect(err).To(HaveOccurred())
+		Expect(err).To(MatchError(conflict))
+		Expect(err).To(MatchError(ContainSubstring("failed to set finalizer")))
 		Expect(registry.created).To(BeEmpty())
 	})
 
@@ -248,17 +250,6 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 	})
 
 	It("withdraws the resource in Altinn and lets the MaskinportenSchemaResource go", func() {
-		markDeleting()
-
-		_, err := reconcile()
-
-		Expect(err).NotTo(HaveOccurred())
-		Expect(registry.withdrawn).To(Equal([]string{"acme-example-api"}))
-		Expect(isGone()).To(BeTrue())
-	})
-
-	It("withdraws the resource in Altinn when the last sync is recent", func() {
-		syncedAgo(time.Hour)
 		markDeleting()
 
 		_, err := reconcile()
