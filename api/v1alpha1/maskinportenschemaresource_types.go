@@ -10,6 +10,7 @@ type MaskinportenSchemaResourceSpec struct {
 	//
 	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=100
 	// +kubebuilder:validation:items:Pattern=`^\S+$`
 	// +listType=set
 	Scopes []string `json:"scopes"`
