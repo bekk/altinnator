@@ -29,6 +29,9 @@ const (
 	reasonWithdrawn = "Withdrawn"
 )
 
+// Ready reason for a withdrawal Altinn will never take until the spec changes
+const reasonWithdrawRejected = "WithdrawRejected"
+
 const withdrawFinalizer = "altinnator.kartverket.no/withdraw"
 
 // Altinn's status for a resource that is not visible and cannot be delegated
@@ -188,6 +191,10 @@ func (r *MaskinportenSchemaResourceReconciler) withdraw(
 	}
 	// The deletionPolicy may have changed to Retain after the deletion started, for instance while Altinn was down
 	if resource.Spec.DeletionPolicy == altinnatorv1alpha1.DeletionPolicyWithdraw {
+		// Without this, a restart would send Altinn the withdrawal it already rejected
+		if withdrawalRejected(resource) {
+			return nil
+		}
 		err := r.Registry.WithdrawMaskinportenSchema(ctx, resource.Spec.ResourceID)
 		// There is nothing of ours to withdraw, and keeping the finalizer would stop the MaskinportenSchemaResource
 		// from ever being deleted
@@ -196,16 +203,21 @@ func (r *MaskinportenSchemaResourceReconciler) withdraw(
 		}
 		if err != nil {
 			err = fmt.Errorf("failed to withdraw resource %s in Altinn: %w", resource.Spec.ResourceID, err)
+			rejected := errors.Is(err, altinn.ErrRejected)
+			reason := "WithdrawFailed"
+			if rejected {
+				reason = reasonWithdrawRejected
+			}
 			meta.SetStatusCondition(&resource.Status.Conditions, metav1.Condition{
 				Type:               readyCondition,
 				Status:             metav1.ConditionFalse,
-				Reason:             "WithdrawFailed",
+				Reason:             reason,
 				Message:            err.Error(),
 				ObservedGeneration: resource.Generation,
 			})
 			updateErr := r.Status().Update(ctx, resource)
 			// Altinn rejects the same withdrawal every time. A new spec, such as deletionPolicy Retain, tries again.
-			if errors.Is(err, altinn.ErrRejected) {
+			if rejected {
 				return updateErr
 			}
 			return errors.Join(err, updateErr)
@@ -216,6 +228,12 @@ func (r *MaskinportenSchemaResourceReconciler) withdraw(
 		return fmt.Errorf("failed to remove finalizer: %w", err)
 	}
 	return nil
+}
+
+// withdrawalRejected says whether Altinn rejected withdrawing the resource as the spec is now
+func withdrawalRejected(resource *altinnatorv1alpha1.MaskinportenSchemaResource) bool {
+	ready := meta.FindStatusCondition(resource.Status.Conditions, readyCondition)
+	return ready != nil && ready.ObservedGeneration == resource.Generation && ready.Reason == reasonWithdrawRejected
 }
 
 func (r *MaskinportenSchemaResourceReconciler) sync(

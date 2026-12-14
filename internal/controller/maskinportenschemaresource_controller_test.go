@@ -280,15 +280,34 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 			altinn.ErrRejected)
 
 		result, err := reconcile()
-
 		Expect(err).NotTo(HaveOccurred())
 		Expect(result).To(Equal(ctrl.Result{}))
+		// As after a restart, when every MaskinportenSchemaResource is reconciled again
+		_, err = reconcile()
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(registry.withdrawn).To(HaveLen(1))
 		Expect(savedFinalizers()).To(ContainElement("altinnator.kartverket.no/withdraw"))
 		Expect(readyCondition()).To(PointTo(MatchFields(IgnoreExtras, Fields{
 			"Status":  Equal(metav1.ConditionFalse),
-			"Reason":  Equal("WithdrawFailed"),
+			"Reason":  Equal("WithdrawRejected"),
 			"Message": ContainSubstring("Missing title in nn"),
 		})))
+	})
+
+	It("tries a rejected withdrawal again when the spec has changed", func() {
+		markDeleting()
+		resource.Generation = 2
+		resource.Status.Conditions = []metav1.Condition{{
+			Type: "Ready", Status: metav1.ConditionFalse, Reason: "WithdrawRejected", ObservedGeneration: 1,
+			LastTransitionTime: metav1.Now(),
+		}}
+
+		_, err := reconcile()
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(registry.withdrawn).To(Equal([]string{"acme-example-api"}))
+		Expect(isGone()).To(BeTrue())
 	})
 
 	It("leaves the resource in Altinn and lets the MaskinportenSchemaResource go when the deletionPolicy is Retain",
