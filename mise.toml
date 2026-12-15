@@ -55,6 +55,12 @@ run = [
   '''
   TEXAS_IMAGE="$(mise run -q texas:image)"
   export TEXAS_IMAGE
+  # The port-forward runs in the background with its output hidden, so a taken port would only show as Texas restarting
+  if lsof -iTCP:8090 -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "❌ Port 8090 is in use, and the Altinn mock's port-forward needs it:" >&2
+    lsof -iTCP:8090 -sTCP:LISTEN >&2
+    exit 1
+  fi
   # Altinnator on your host, and Texas in Compose, reach the mock in kind through this port-forward
   kubectl port-forward svc/altinn-mock 8090:8090 -n altinnator-system --context "$KUBECONTEXT" >/dev/null &
   forward=$!
@@ -252,8 +258,19 @@ run = [
 [tasks."cluster:create"]
 description = "Create Kind cluster with kube context kind-altinnator."
 run = '''
+ready() { kubectl --context "$KUBECONTEXT" get --raw /readyz >/dev/null 2>&1; }
 if kind get clusters | grep -qx "$KIND_CLUSTER_NAME"; then
-  echo "✅ kind cluster '$KIND_CLUSTER_NAME' already exists, skipping creation." >&2
+  # kind has no start command, and its nodes stop with Docker, so start the nodes' containers
+  if ! ready; then
+    echo "Starting stopped kind cluster '$KIND_CLUSTER_NAME'..." >&2
+    "${CONTAINER_TOOL:-docker}" start $(kind get nodes --name "$KIND_CLUSTER_NAME") >/dev/null
+    for _ in $(seq 60); do ready && break; sleep 2; done
+    if ! ready; then
+      echo "❌ kind cluster '$KIND_CLUSTER_NAME' did not become ready. Recreate it with mise run cluster:clean." >&2
+      exit 1
+    fi
+  fi
+  echo "✅ kind cluster '$KIND_CLUSTER_NAME' is running." >&2
 else
   echo "Create kind cluster..." >&2
   kind create cluster --image "kindest/node:v${KUBERNETES_VERSION}" --name "$KIND_CLUSTER_NAME"
