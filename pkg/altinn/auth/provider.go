@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"time"
+
+	"github.com/kartverket/altinnator/pkg/log"
 )
 
 const (
@@ -42,6 +44,8 @@ func newProvider(config Config, httpClient *http.Client, now func() time.Time) *
 
 func (p *Provider) Token(ctx context.Context) (Token, error) {
 	return p.altinnTokens.get(ctx, func(ctx context.Context) (Token, error) {
+		logger := log.GetLogger(ctx)
+		logger.Debug("Getting a new Altinn token", "skipTexasCache", p.renewMaskinporten)
 		maskinportenToken, err := p.texas.fetch(ctx, p.renewMaskinporten)
 		if err != nil {
 			return Token{}, err
@@ -52,6 +56,7 @@ func (p *Provider) Token(ctx context.Context) (Token, error) {
 		if err != nil {
 			return Token{}, err
 		}
+		logger.Info("Got a new Altinn token", "expiresAt", token.expiresAt.UTC())
 		return token, nil
 	})
 }

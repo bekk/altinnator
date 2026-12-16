@@ -66,9 +66,11 @@ func main() {
 		"If set, the metrics endpoint is served securely via HTTPS. Use --metrics-secure=false to use HTTP instead.")
 	flag.BoolVar(&enableHTTP2, "enable-http2", false,
 		"If set, HTTP/2 will be enabled for the metrics and webhook servers")
+	// JSON, which Loki's json parser reads, with timestamps people can read
 	opts := zap.Options{
 		Development: false,
 		Level:       zapcore.Level(-1),
+		TimeEncoder: zapcore.ISO8601TimeEncoder,
 	}
 	opts.BindFlags(flag.CommandLine)
 	isDeployment := flag.Bool("d", false, "is deployed to a real cluster")
