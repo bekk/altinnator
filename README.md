@@ -20,6 +20,7 @@
 ## 📖 Contents
 
 - [🎯 About the project](#-about-the-project)
+- [📊 Metrics](#-metrics)
 - [🚀 Getting started](#-getting-started)
 - [🔗 Useful links](#-useful-links)
 
@@ -50,6 +51,23 @@ It will handle two kinds, both in `altinnator.kartverket.no/v1alpha1`:
 | `GenericAccessResource`      | A resource for other access in Altinn               |
 
 Altinnator is under development: `MaskinportenSchemaResource` is in place, and `GenericAccessResource` is not yet.
+
+---
+
+## 📊 Metrics
+
+Altinnator serves Prometheus metrics on port 8181 at `/metrics`, next to those of controller-runtime. Every metric has a
+`kind` label with the kind of the custom resource, and none says which resource it is about. For that, look in the
+logs, which carry `resourceId`.
+
+| Metric                         | Labels           | What it counts                                                                                                                                                                                                                         |
+| :----------------------------- | :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `altinnator_syncs_total`       | `kind`, `result` | Syncs with Altinn, by the reason of the `Ready` condition they ended with: `Synced`, `Failed`, `Rejected`, `Taken` or `Withdrawn`                                                                                                     |
+| `altinnator_drift_total`       | `kind`, `field`  | Changes made in Altinn since the last successful sync of the same spec. `field` is the field of the spec that changed, or `resource` (deleted), `status` (withdrawn, which can't be undone) or `policy`                            |
+| `altinnator_withdrawals_total` | `kind`, `result` | Deletions of a custom resource with `deletionPolicy: Withdraw`, by result: `withdrawn`, `nothing_to_withdraw`, `retained` (`deletionPolicy` changed to `Retain`), `rejected` or `failed` (each failed attempt, which is tried again) |
+
+Drift means someone changed the resource in Altinn, for instance in Altinn Studio, so the change should be made in the
+custom resource instead.
 
 ---
 

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	altinnatorv1alpha1 "github.com/kartverket/altinnator/api/v1alpha1"
+	"github.com/kartverket/altinnator/internal/metrics"
 	"github.com/kartverket/altinnator/pkg/altinn"
 	"github.com/kartverket/altinnator/pkg/log"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -21,6 +22,9 @@ import (
 )
 
 const readyCondition = "Ready"
+
+// The kind label of the metrics
+const kind = "MaskinportenSchemaResource"
 
 // Ready reasons for a resource Altinn will never take as it is
 const (
@@ -225,6 +229,7 @@ func (r *MaskinportenSchemaResourceReconciler) withdraw(
 		rLog.Debug("Being deleted without the withdraw finalizer, so the resource is left in Altinn")
 		return nil
 	}
+	result := metrics.WithdrawalRetained
 	// The deletionPolicy may have changed to Retain after the deletion started, for instance while Altinn was down
 	if resource.Spec.DeletionPolicy == altinnatorv1alpha1.DeletionPolicyWithdraw {
 		// Without this, a restart would send Altinn the withdrawal it already rejected
@@ -238,7 +243,10 @@ func (r *MaskinportenSchemaResourceReconciler) withdraw(
 		// from ever being deleted
 		if errors.Is(err, altinn.ErrNotFound) || errors.Is(err, altinn.ErrTaken) {
 			rLog.Info("There is nothing of ours to withdraw in Altinn", "reason", err.Error())
+			result = metrics.WithdrawalNothing
 			err = nil
+		} else if err == nil {
+			result = metrics.WithdrawalWithdrawn
 		}
 		if err != nil {
 			err = fmt.Errorf("failed to withdraw resource %s in Altinn: %w", resource.Spec.ResourceID, err)
@@ -261,8 +269,10 @@ func (r *MaskinportenSchemaResourceReconciler) withdraw(
 					rLog.Info("Altinn rejected the withdrawal, so it is not tried again. Change the spec to try again, "+
 						"or set deletionPolicy Retain to let the MaskinportenSchemaResource go", "error", err.Error())
 				}
+				metrics.Withdrawals.WithLabelValues(kind, metrics.WithdrawalRejected).Inc()
 				return updateErr
 			}
+			metrics.Withdrawals.WithLabelValues(kind, metrics.WithdrawalFailed).Inc()
 			return errors.Join(err, updateErr)
 		}
 	} else {
@@ -272,6 +282,8 @@ func (r *MaskinportenSchemaResourceReconciler) withdraw(
 	if err := r.Update(ctx, resource); err != nil {
 		return fmt.Errorf("failed to remove finalizer: %w", err)
 	}
+	// Counted once the finalizer is gone, since a failed update tries the withdrawal again
+	metrics.Withdrawals.WithLabelValues(kind, result).Inc()
 	rLog.Info("Removed the withdraw finalizer, so the MaskinportenSchemaResource can go")
 	return nil
 }
@@ -294,9 +306,13 @@ func (r *MaskinportenSchemaResourceReconciler) sync(
 	existed := err == nil
 	switch {
 	case err == nil && have.Status == statusWithdrawn:
+		if wasSynced {
+			countDrift(metrics.DriftFieldStatus)
+		}
 		return fmt.Errorf("resource %s: %w", id, errWithdrawn)
 	case errors.Is(err, altinn.ErrNotFound):
 		if wasSynced {
+			countDrift(metrics.DriftFieldResource)
 			rLog.Debug("The resource is gone from Altinn since the last sync, so it is created again")
 		} else {
 			rLog.Debug("The resource is not in Altinn, so it is created")
@@ -311,6 +327,7 @@ func (r *MaskinportenSchemaResourceReconciler) sync(
 			break
 		}
 		if wasSynced {
+			countDrift(fields...)
 			rLog.Debug("The resource was changed in Altinn since the last sync, so it is corrected", "fields", fields)
 		} else {
 			rLog.Debug("The resource in Altinn differs from the spec, so it is updated", "fields", fields)
@@ -337,6 +354,7 @@ func (r *MaskinportenSchemaResourceReconciler) sync(
 	case !existed:
 		rLog.Debug("The resource was just created, so it gets the policy every MaskinportenSchema gets")
 	case policyChanged:
+		countDrift(metrics.DriftFieldPolicy)
 		rLog.Debug("The policy was changed in Altinn since the last sync, so it is set again")
 	default:
 		rLog.Debug("The policy in Altinn is not the one every MaskinportenSchema gets, so it is set")
@@ -346,6 +364,13 @@ func (r *MaskinportenSchemaResourceReconciler) sync(
 	}
 	rLog.Info("Set the policy in Altinn", "changedInAltinn", policyChanged)
 	return nil
+}
+
+// countDrift counts the fields changed in Altinn since the last sync
+func countDrift(fields ...string) {
+	for _, field := range fields {
+		metrics.Drift.WithLabelValues(kind, field).Inc()
+	}
 }
 
 // report returns err only when trying again may help
@@ -375,6 +400,7 @@ func (r *MaskinportenSchemaResourceReconciler) report(
 	case err != nil:
 		ready.Status, ready.Reason, ready.Message = metav1.ConditionFalse, "Failed", err.Error()
 	}
+	metrics.Syncs.WithLabelValues(kind, ready.Reason).Inc()
 	if synced {
 		rLog := log.GetLogger(ctx)
 		rLog.Debug("Synced with Altinn", "previousReason", readyReason(resource))

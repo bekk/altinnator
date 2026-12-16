@@ -72,4 +72,6 @@ Check it rather than Altinn Studio when it matters how Altinn behaves.
 - Log every decision the reconciler makes, with the logger from the context, which carries `resourceId`. Log a
   write to Altinn at info level, and what changes nothing at debug level. Leave an error that is returned to
   controller-runtime unlogged, since it logs it.
+- Metrics live in `internal/metrics`. Never use a resource id, name or namespace as a label, and give every metric
+  about custom resources a `kind` label.
 - Update `README.md` and `AGENTS.md` in the same PR as a change that affects them.

@@ -8,10 +8,12 @@ import (
 
 	altinnatorv1alpha1 "github.com/kartverket/altinnator/api/v1alpha1"
 	"github.com/kartverket/altinnator/internal/controller"
+	"github.com/kartverket/altinnator/internal/metrics"
 	"github.com/kartverket/altinnator/pkg/altinn"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	. "github.com/onsi/gomega/gstruct"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -684,6 +686,79 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		Expect(registry.updated).To(BeEmpty())
 		Expect(registry.policies).To(Equal([]string{"acme-example-api", "acme-example-api"}))
 		Expect(readyCondition().Status).To(Equal(metav1.ConditionTrue))
+	})
+
+	Describe("metrics", func() {
+		// The metrics are global, so each test looks at how much a counter grew
+		growth := func(counter func() float64, act func()) float64 {
+			before := counter()
+			act()
+			return counter() - before
+		}
+		drift := func(field string) func() float64 {
+			return func() float64 {
+				return testutil.ToFloat64(metrics.Drift.WithLabelValues("MaskinportenSchemaResource", field))
+			}
+		}
+		syncs := func(result string) func() float64 {
+			return func() float64 {
+				return testutil.ToFloat64(metrics.Syncs.WithLabelValues("MaskinportenSchemaResource", result))
+			}
+		}
+		withdrawals := func(result string) func() float64 {
+			return func() float64 {
+				return testutil.ToFloat64(metrics.Withdrawals.WithLabelValues("MaskinportenSchemaResource", result))
+			}
+		}
+		reconcileOK := func() {
+			_, err := reconcile()
+			Expect(err).NotTo(HaveOccurred())
+		}
+
+		It("counts each field changed in Altinn since the last sync of the same spec as drift", func() {
+			syncedAgo(8 * 24 * time.Hour)
+			registry.inAltinn = sameAsSpec()
+			registry.inAltinn.Title.Nb = "Endret i Altinn"
+			registry.inAltinn.Scopes = nil
+			registry.hasPolicy = true
+
+			Expect(growth(drift("title"), func() {
+				Expect(growth(drift("scopes"), reconcileOK)).To(Equal(1.0))
+			})).To(Equal(1.0))
+			Expect(registry.updated).To(HaveLen(1))
+		})
+
+		It("does not count a new spec as drift", func() {
+			syncedAgo(time.Hour)
+			resource.Generation = 2
+			registry.inAltinn = sameAsSpec()
+			registry.inAltinn.Title.Nb = "Gammel tittel"
+			registry.hasPolicy = true
+
+			Expect(growth(drift("title"), reconcileOK)).To(BeZero())
+			Expect(registry.updated).To(HaveLen(1))
+		})
+
+		It("counts a policy changed in Altinn as drift, but not the policy of a resource it just created", func() {
+			Expect(growth(drift("policy"), reconcileOK)).To(BeZero())
+
+			markReady()
+			registry.inAltinn = sameAsSpec()
+			kubeClient = nil
+			Expect(growth(drift("policy"), reconcileOK)).To(Equal(1.0))
+		})
+
+		It("counts a sync by the reason it ended with", func() {
+			registry.createErr = fmt.Errorf("responded 400: %w", altinn.ErrRejected)
+
+			Expect(growth(syncs("Rejected"), reconcileOK)).To(Equal(1.0))
+		})
+
+		It("counts a withdrawal", func() {
+			markDeleting()
+
+			Expect(growth(withdrawals("withdrawn"), reconcileOK)).To(Equal(1.0))
+		})
 	})
 
 	It("does nothing when the MaskinportenSchemaResource is gone", func() {
