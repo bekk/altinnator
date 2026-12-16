@@ -86,23 +86,31 @@ func (r *MaskinportenSchemaResourceReconciler) SetupWithManager(mgr ctrl.Manager
 // Reconcile makes the resource in Altinn match the MaskinportenSchemaResource, and shows how that went in its Ready
 // condition.
 func (r *MaskinportenSchemaResourceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	rLog := log.GetLogger(ctx)
-
 	resource := new(altinnatorv1alpha1.MaskinportenSchemaResource)
 	if err := r.Get(ctx, req.NamespacedName, resource); err != nil {
 		if apierrors.IsNotFound(err) {
-			rLog.Debug("MaskinportenSchemaResource not found. Probably a delete.")
+			rLog := log.GetLogger(ctx)
+			rLog.Debug("MaskinportenSchemaResource is gone, so there is nothing to do")
 			return ctrl.Result{}, nil
 		}
 		return ctrl.Result{}, fmt.Errorf("failed to get MaskinportenSchemaResource: %w", err)
 	}
+	ctx = ctrl.LoggerInto(ctx, ctrl.LoggerFrom(ctx).WithValues(
+		"resourceId", resource.Spec.ResourceID, "generation", resource.Generation,
+	))
+	rLog := log.GetLogger(ctx)
+
 	if !resource.DeletionTimestamp.IsZero() {
 		return ctrl.Result{}, r.withdraw(ctx, resource)
 	}
 	if upToDate(resource) {
+		rLog.Debug("Skipping, since the resource in Altinn matched the spec at the last sync",
+			"lastSync", resource.Status.SynchronizationTime.Time, "nextCheckIn", requeueInterval.String())
 		return ctrl.Result{RequeueAfter: requeueInterval}, nil
 	}
 	if refused(resource) {
+		rLog.Debug("Skipping, since Altinn will never take the resource as it is, until the spec changes or it "+
+			"gets the resync annotation", "reason", meta.FindStatusCondition(resource.Status.Conditions, readyCondition).Reason)
 		return ctrl.Result{}, nil
 	}
 
@@ -110,6 +118,7 @@ func (r *MaskinportenSchemaResourceReconciler) Reconcile(ctx context.Context, re
 		return ctrl.Result{}, err
 	}
 
+	rLog.Debug("Syncing with Altinn", "trigger", syncTrigger(resource))
 	syncErr := r.sync(ctx, resource)
 	if err := r.report(ctx, resource, syncErr); err != nil {
 		return ctrl.Result{}, err
@@ -132,6 +141,31 @@ func upToDate(resource *altinnatorv1alpha1.MaskinportenSchemaResource) bool {
 	_, resync := resource.Annotations[resyncAnnotation]
 	return ready != nil && ready.Status == metav1.ConditionTrue && ready.ObservedGeneration == resource.Generation &&
 		lastSync != nil && time.Since(lastSync.Time) < staleSyncThreshold && !resync
+}
+
+// syncTrigger says why Altinn is read again, for the log
+func syncTrigger(resource *altinnatorv1alpha1.MaskinportenSchemaResource) string {
+	ready := meta.FindStatusCondition(resource.Status.Conditions, readyCondition)
+	_, resync := resource.Annotations[resyncAnnotation]
+	switch {
+	case ready == nil:
+		return "new"
+	case resync:
+		return "resync_annotation"
+	case ready.ObservedGeneration != resource.Generation:
+		return "spec_changed"
+	case ready.Status != metav1.ConditionTrue:
+		return "retry"
+	default:
+		return "stale"
+	}
+}
+
+// matchedBefore says whether the last sync of this spec succeeded, so that any difference found in Altinn now was made
+// there
+func matchedBefore(resource *altinnatorv1alpha1.MaskinportenSchemaResource) bool {
+	ready := meta.FindStatusCondition(resource.Status.Conditions, readyCondition)
+	return ready != nil && ready.Status == metav1.ConditionTrue && ready.ObservedGeneration == resource.Generation
 }
 
 // refused says whether Altinn will never take the resource as it is, and neither a new spec nor the resync annotation
@@ -157,6 +191,8 @@ func (r *MaskinportenSchemaResourceReconciler) removeResyncAnnotation(
 	if err := r.Patch(ctx, resource, patch); err != nil {
 		return fmt.Errorf("failed to remove the %s annotation: %w", resyncAnnotation, err)
 	}
+	rLog := log.GetLogger(ctx)
+	rLog.Debug("Removed the resync annotation")
 	return nil
 }
 
@@ -166,16 +202,20 @@ func (r *MaskinportenSchemaResourceReconciler) setFinalizer(
 	ctx context.Context,
 	resource *altinnatorv1alpha1.MaskinportenSchemaResource,
 ) error {
-	if resource.Spec.DeletionPolicy == altinnatorv1alpha1.DeletionPolicyWithdraw {
-		if !controllerutil.AddFinalizer(resource, withdrawFinalizer) {
-			return nil
-		}
-	} else if !controllerutil.RemoveFinalizer(resource, withdrawFinalizer) {
+	withdraw := resource.Spec.DeletionPolicy == altinnatorv1alpha1.DeletionPolicyWithdraw
+	message := "Removed the withdraw finalizer, since the deletionPolicy is Retain"
+	if withdraw {
+		message = "Added the withdraw finalizer, since the deletionPolicy is Withdraw"
+	}
+	if withdraw && !controllerutil.AddFinalizer(resource, withdrawFinalizer) ||
+		!withdraw && !controllerutil.RemoveFinalizer(resource, withdrawFinalizer) {
 		return nil
 	}
 	if err := r.Update(ctx, resource); err != nil {
 		return fmt.Errorf("failed to set finalizer: %w", err)
 	}
+	rLog := log.GetLogger(ctx)
+	rLog.Info(message)
 	return nil
 }
 
@@ -186,20 +226,30 @@ func (r *MaskinportenSchemaResourceReconciler) withdraw(
 	ctx context.Context,
 	resource *altinnatorv1alpha1.MaskinportenSchemaResource,
 ) error {
+	rLog := log.GetLogger(ctx)
 	if !controllerutil.ContainsFinalizer(resource, withdrawFinalizer) {
+		rLog.Debug("Being deleted without the withdraw finalizer, so the resource is left in Altinn")
 		return nil
 	}
 	// The deletionPolicy may have changed to Retain after the deletion started, for instance while Altinn was down
-	if resource.Spec.DeletionPolicy == altinnatorv1alpha1.DeletionPolicyWithdraw {
+	if resource.Spec.DeletionPolicy != altinnatorv1alpha1.DeletionPolicyWithdraw {
+		rLog.Info("The deletionPolicy is no longer Withdraw, so the resource is left in Altinn")
+	} else {
 		// Without this, a restart would send Altinn the withdrawal it already rejected
 		if withdrawalRejected(resource) {
+			rLog.Debug("Not withdrawing again, since Altinn rejected the withdrawal and the spec has not changed")
 			return nil
 		}
+		rLog.Info("Withdrawing the resource in Altinn")
 		err := r.Registry.WithdrawMaskinportenSchema(ctx, resource.Spec.ResourceID)
+		switch {
 		// There is nothing of ours to withdraw, and keeping the finalizer would stop the MaskinportenSchemaResource
 		// from ever being deleted
-		if errors.Is(err, altinn.ErrNotFound) || errors.Is(err, altinn.ErrTaken) {
+		case errors.Is(err, altinn.ErrNotFound) || errors.Is(err, altinn.ErrTaken):
+			rLog.Info("There is nothing of ours to withdraw in Altinn", "found", err.Error())
 			err = nil
+		case err == nil:
+			rLog.Info("Withdrew the resource in Altinn")
 		}
 		if err != nil {
 			err = fmt.Errorf("failed to withdraw resource %s in Altinn: %w", resource.Spec.ResourceID, err)
@@ -218,6 +268,8 @@ func (r *MaskinportenSchemaResourceReconciler) withdraw(
 			updateErr := r.Status().Update(ctx, resource)
 			// Altinn rejects the same withdrawal every time. A new spec, such as deletionPolicy Retain, tries again.
 			if rejected {
+				rLog.Warning("Altinn rejected the withdrawal, and it is not tried again until the spec changes. "+
+					"deletionPolicy Retain lets the MaskinportenSchemaResource go", "error", err.Error())
 				return updateErr
 			}
 			return errors.Join(err, updateErr)
@@ -227,6 +279,7 @@ func (r *MaskinportenSchemaResourceReconciler) withdraw(
 	if err := r.Update(ctx, resource); err != nil {
 		return fmt.Errorf("failed to remove finalizer: %w", err)
 	}
+	rLog.Info("Removed the withdraw finalizer, so the MaskinportenSchemaResource can go")
 	return nil
 }
 
@@ -240,26 +293,62 @@ func (r *MaskinportenSchemaResourceReconciler) sync(
 	ctx context.Context,
 	resource *altinnatorv1alpha1.MaskinportenSchemaResource,
 ) error {
+	rLog := log.GetLogger(ctx)
 	id := resource.Spec.ResourceID
 	want := contentFrom(resource.Spec)
+	drifted := matchedBefore(resource)
 	have, err := r.Registry.GetMaskinportenSchema(ctx, id)
+	existed := err == nil
 	switch {
 	case err == nil && have.Status == statusWithdrawn:
 		return fmt.Errorf("resource %s: %w", id, errWithdrawn)
 	case errors.Is(err, altinn.ErrNotFound):
-		err = r.Registry.CreateMaskinportenSchema(ctx, id, want)
-	case err == nil && differs(want, have):
-		err = r.Registry.UpdateMaskinportenSchema(ctx, id, want)
+		if drifted {
+			rLog.Info("The resource is gone from Altinn since the last sync, so it is created again")
+		} else {
+			rLog.Info("The resource is not in Altinn, so it is created")
+		}
+		if err = r.Registry.CreateMaskinportenSchema(ctx, id, want); err == nil {
+			rLog.Info("Created the resource in Altinn")
+		}
+	case err == nil:
+		fields := differences(want, have)
+		if len(fields) == 0 {
+			rLog.Debug("The resource in Altinn matches the spec")
+			break
+		}
+		if drifted {
+			rLog.Info("The resource was changed in Altinn since the last sync, so it is corrected", "fields", fields)
+		} else {
+			rLog.Info("The resource in Altinn differs from the spec, so it is updated", "fields", fields)
+		}
+		if err = r.Registry.UpdateMaskinportenSchema(ctx, id, want); err == nil {
+			rLog.Info("Updated the resource in Altinn", "fields", fields)
+		}
 	}
 	if err != nil {
 		return err
 	}
 	// Altinn logs every policy written as a change, so it is only written when it differs
 	hasPolicy, err := r.Registry.HasMaskinportenSchemaPolicy(ctx, id)
-	if err != nil || hasPolicy {
+	if err != nil {
 		return err
 	}
-	return r.Registry.SetMaskinportenSchemaPolicy(ctx, id)
+	if hasPolicy {
+		rLog.Debug("The policy in Altinn is the one every MaskinportenSchema gets")
+		return nil
+	}
+	// A resource just created has no policy yet
+	if existed && drifted {
+		rLog.Info("The policy was changed in Altinn since the last sync, so it is set again")
+	} else {
+		rLog.Info("The policy in Altinn is not the one every MaskinportenSchema gets, so it is set")
+	}
+	if err := r.Registry.SetMaskinportenSchemaPolicy(ctx, id); err != nil {
+		return err
+	}
+	rLog.Info("Set the policy in Altinn")
+	return nil
 }
 
 // report returns err only when trying again may help
@@ -288,6 +377,19 @@ func (r *MaskinportenSchemaResourceReconciler) report(
 		err = nil
 	case err != nil:
 		ready.Status, ready.Reason, ready.Message = metav1.ConditionFalse, "Failed", err.Error()
+	}
+	rLog := log.GetLogger(ctx)
+	previousReason := ""
+	if previous := meta.FindStatusCondition(resource.Status.Conditions, readyCondition); previous != nil {
+		previousReason = previous.Reason
+	}
+	// An error left in err is logged by controller-runtime, which tries again
+	if synced {
+		rLog.Debug("Synced with Altinn", "reason", ready.Reason, "previousReason", previousReason)
+	} else if err == nil {
+		rLog.Warning("Altinn will never take the resource as it is, so it is not tried again until the spec changes "+
+			"or it gets the resync annotation", "reason", ready.Reason, "previousReason", previousReason,
+			"error", ready.Message)
 	}
 	if synced {
 		now := metav1.Now()
@@ -321,13 +423,25 @@ func contentFrom(spec altinnatorv1alpha1.MaskinportenSchemaResourceSpec) altinn.
 	return content
 }
 
-// slices.Equal counts a missing list and an empty one as the same, so an empty list from Altinn is no change
-func differs(want altinn.MaskinportenSchemaContent, have *altinn.MaskinportenSchema) bool {
-	return !slices.Equal(want.Scopes, have.Scopes) ||
-		want.Title != have.Title ||
-		want.Description != have.Description ||
-		want.DelegationDescription != have.DelegationDescription ||
-		want.Homepage != have.Homepage ||
-		!slices.Equal(want.ContactPoints, have.ContactPoints) ||
-		!slices.Equal(want.Keywords, have.Keywords)
+// differences names the fields of the spec that differ in Altinn. slices.Equal counts a missing list and an empty one
+// as the same, so an empty list from Altinn is no change.
+func differences(want altinn.MaskinportenSchemaContent, have *altinn.MaskinportenSchema) []string {
+	var fields []string
+	for _, field := range []struct {
+		name   string
+		differ bool
+	}{
+		{"scopes", !slices.Equal(want.Scopes, have.Scopes)},
+		{"title", want.Title != have.Title},
+		{"description", want.Description != have.Description},
+		{"delegationDescription", want.DelegationDescription != have.DelegationDescription},
+		{"homepage", want.Homepage != have.Homepage},
+		{"contactPoints", !slices.Equal(want.ContactPoints, have.ContactPoints)},
+		{"keywords", !slices.Equal(want.Keywords, have.Keywords)},
+	} {
+		if field.differ {
+			fields = append(fields, field.name)
+		}
+	}
+	return fields
 }
