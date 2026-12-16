@@ -8,6 +8,7 @@ import (
 	"time"
 
 	altinnatorv1alpha1 "github.com/kartverket/altinnator/api/v1alpha1"
+	"github.com/kartverket/altinnator/internal/metrics"
 	"github.com/kartverket/altinnator/pkg/altinn"
 	"github.com/kartverket/altinnator/pkg/log"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -21,6 +22,9 @@ import (
 )
 
 const readyCondition = "Ready"
+
+// The kind label of the metrics
+const kind = "MaskinportenSchemaResource"
 
 // Ready reasons for a resource Altinn will never take as it is
 const (
@@ -234,6 +238,7 @@ func (r *MaskinportenSchemaResourceReconciler) withdraw(
 	// The deletionPolicy may have changed to Retain after the deletion started, for instance while Altinn was down
 	if resource.Spec.DeletionPolicy != altinnatorv1alpha1.DeletionPolicyWithdraw {
 		rLog.Info("The deletionPolicy is no longer Withdraw, so the resource is left in Altinn")
+		metrics.Withdrawals.WithLabelValues(kind, metrics.WithdrawalRetained).Inc()
 	} else {
 		// Without this, a restart would send Altinn the withdrawal it already rejected
 		if withdrawalRejected(resource) {
@@ -247,9 +252,11 @@ func (r *MaskinportenSchemaResourceReconciler) withdraw(
 		// from ever being deleted
 		case errors.Is(err, altinn.ErrNotFound) || errors.Is(err, altinn.ErrTaken):
 			rLog.Info("There is nothing of ours to withdraw in Altinn", "found", err.Error())
+			metrics.Withdrawals.WithLabelValues(kind, metrics.WithdrawalNothing).Inc()
 			err = nil
 		case err == nil:
 			rLog.Info("Withdrew the resource in Altinn")
+			metrics.Withdrawals.WithLabelValues(kind, metrics.WithdrawalWithdrawn).Inc()
 		}
 		if err != nil {
 			err = fmt.Errorf("failed to withdraw resource %s in Altinn: %w", resource.Spec.ResourceID, err)
@@ -270,8 +277,10 @@ func (r *MaskinportenSchemaResourceReconciler) withdraw(
 			if rejected {
 				rLog.Warning("Altinn rejected the withdrawal, and it is not tried again until the spec changes. "+
 					"deletionPolicy Retain lets the MaskinportenSchemaResource go", "error", err.Error())
+				metrics.Withdrawals.WithLabelValues(kind, metrics.WithdrawalRejected).Inc()
 				return updateErr
 			}
+			metrics.Withdrawals.WithLabelValues(kind, metrics.WithdrawalFailed).Inc()
 			return errors.Join(err, updateErr)
 		}
 	}
@@ -301,9 +310,13 @@ func (r *MaskinportenSchemaResourceReconciler) sync(
 	existed := err == nil
 	switch {
 	case err == nil && have.Status == statusWithdrawn:
+		if drifted {
+			recordDrift(metrics.DriftFieldStatus)
+		}
 		return fmt.Errorf("resource %s: %w", id, errWithdrawn)
 	case errors.Is(err, altinn.ErrNotFound):
 		if drifted {
+			recordDrift(metrics.DriftFieldResource)
 			rLog.Info("The resource is gone from Altinn since the last sync, so it is created again")
 		} else {
 			rLog.Info("The resource is not in Altinn, so it is created")
@@ -318,6 +331,7 @@ func (r *MaskinportenSchemaResourceReconciler) sync(
 			break
 		}
 		if drifted {
+			recordDrift(fields...)
 			rLog.Info("The resource was changed in Altinn since the last sync, so it is corrected", "fields", fields)
 		} else {
 			rLog.Info("The resource in Altinn differs from the spec, so it is updated", "fields", fields)
@@ -340,6 +354,7 @@ func (r *MaskinportenSchemaResourceReconciler) sync(
 	}
 	// A resource just created has no policy yet
 	if existed && drifted {
+		recordDrift(metrics.DriftFieldPolicy)
 		rLog.Info("The policy was changed in Altinn since the last sync, so it is set again")
 	} else {
 		rLog.Info("The policy in Altinn is not the one every MaskinportenSchema gets, so it is set")
@@ -349,6 +364,12 @@ func (r *MaskinportenSchemaResourceReconciler) sync(
 	}
 	rLog.Info("Set the policy in Altinn")
 	return nil
+}
+
+func recordDrift(fields ...string) {
+	for _, field := range fields {
+		metrics.Drift.WithLabelValues(kind, field).Inc()
+	}
 }
 
 // report returns err only when trying again may help
@@ -378,6 +399,7 @@ func (r *MaskinportenSchemaResourceReconciler) report(
 	case err != nil:
 		ready.Status, ready.Reason, ready.Message = metav1.ConditionFalse, "Failed", err.Error()
 	}
+	metrics.Syncs.WithLabelValues(kind, ready.Reason).Inc()
 	rLog := log.GetLogger(ctx)
 	previousReason := ""
 	if previous := meta.FindStatusCondition(resource.Status.Conditions, readyCondition); previous != nil {
