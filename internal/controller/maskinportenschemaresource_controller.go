@@ -275,7 +275,7 @@ func (r *MaskinportenSchemaResourceReconciler) withdraw(
 			updateErr := r.Status().Update(ctx, resource)
 			// Altinn rejects the same withdrawal every time. A new spec, such as deletionPolicy Retain, tries again.
 			if rejected {
-				rLog.Warning("Altinn rejected the withdrawal, and it is not tried again until the spec changes. "+
+				rLog.Info("Altinn rejected the withdrawal, and it is not tried again until the spec changes. "+
 					"deletionPolicy Retain lets the MaskinportenSchemaResource go", "error", err.Error())
 				metrics.Withdrawals.WithLabelValues(kind, metrics.WithdrawalRejected).Inc()
 				return updateErr
@@ -415,7 +415,7 @@ func (r *MaskinportenSchemaResourceReconciler) report(
 	if synced {
 		rLog.Debug("Synced with Altinn", "reason", ready.Reason, "previousReason", previousReason)
 	} else if err == nil {
-		rLog.Warning("Altinn will never take the resource as it is, so it is not tried again until the spec changes "+
+		rLog.Info("Altinn will never take the resource as it is, so it is not tried again until the spec changes "+
 			"or it gets the resync annotation", "reason", ready.Reason, "previousReason", previousReason,
 			"error", ready.Message)
 	}
