@@ -9,7 +9,6 @@ import (
 
 type _ interface {
 	Error(err error, msg string, keysAndValues ...any)
-	Warning(msg string, keysAndValues ...any)
 	Info(msg string, keysAndValues ...any)
 	Debug(msg string, keysAndValues ...any)
 }
@@ -20,10 +19,6 @@ type Logger struct {
 
 func (l *Logger) Error(err error, msg string, keysAndValues ...any) {
 	l.Logger.Error(err, msg, keysAndValues...)
-}
-
-func (l *Logger) Warning(msg string, keysAndValues ...any) {
-	l.Logger.V(2).Info(msg, keysAndValues...)
 }
 
 func (l *Logger) Info(msg string, keysAndValues ...any) {
