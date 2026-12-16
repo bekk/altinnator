@@ -69,9 +69,10 @@ Check it rather than Altinn Studio when it matters how Altinn behaves.
   long list stops at `kubectl apply` instead of reaching Altinn. No real resource comes near that.
 - Comment only a reason the code cannot show.
 - Never log tokens or keys.
-- Log every decision the reconciler makes, with the logger from the context, which carries `resourceId`. Log a
-  write to Altinn at info level, and what changes nothing at debug level. Leave an error that is returned to
-  controller-runtime unlogged, since it logs it.
+- Log every decision the reconciler makes with logr, using the logger from the context (`ctrl.LoggerFrom(ctx)`),
+  which carries `resourceId`. Log a write to Altinn with `Info`, and what changes nothing at debug level with
+  `V(1).Info`. logr has no warning level, so a warning is `Info` with `"severity", "warning"`. Leave an error that is
+  returned to controller-runtime unlogged, since it logs it.
 - Metrics live in `internal/metrics`. Never use a resource id, name or namespace as a label, and give every metric
   about custom resources a `kind` label.
 - Update `README.md` and `AGENTS.md` in the same PR as a change that affects them.

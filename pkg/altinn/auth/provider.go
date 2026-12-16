@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/kartverket/altinnator/pkg/log"
+	"github.com/go-logr/logr"
 )
 
 const (
@@ -44,8 +44,8 @@ func newProvider(config Config, httpClient *http.Client, now func() time.Time) *
 
 func (p *Provider) Token(ctx context.Context) (Token, error) {
 	return p.altinnTokens.get(ctx, func(ctx context.Context) (Token, error) {
-		logger := log.GetLogger(ctx)
-		logger.Debug("Getting a new Altinn token", "skipTexasCache", p.renewMaskinporten)
+		logger := logr.FromContextOrDiscard(ctx)
+		logger.V(1).Info("Getting a new Altinn token", "skipTexasCache", p.renewMaskinporten)
 		maskinportenToken, err := p.texas.fetch(ctx, p.renewMaskinporten)
 		if err != nil {
 			return Token{}, err

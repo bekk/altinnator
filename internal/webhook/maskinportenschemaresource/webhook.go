@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	altinnatorv1alpha1 "github.com/kartverket/altinnator/api/v1alpha1"
-	"github.com/kartverket/altinnator/pkg/log"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
@@ -32,7 +31,7 @@ func (v *Validator) ValidateCreate(
 	ctx context.Context,
 	resource *altinnatorv1alpha1.MaskinportenSchemaResource,
 ) (admission.Warnings, error) {
-	logger := log.GetLogger(ctx)
+	logger := ctrl.LoggerFrom(ctx)
 	var resources altinnatorv1alpha1.MaskinportenSchemaResourceList
 	if err := v.reader.List(ctx, &resources); err != nil {
 		logger.Error(err, "failed to list MaskinportenSchemaResources")
