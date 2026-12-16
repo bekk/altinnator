@@ -43,7 +43,7 @@ const withdrawFinalizer = "altinnator.kartverket.no/withdraw"
 // Altinn's status for a resource that is not visible and cannot be delegated
 const statusWithdrawn = "Withdrawn"
 
-var errWithdrawn = errors.New("withdrawn in Altinn, so it cannot be delegated")
+var errWithdrawn = errors.New("withdrawn in Altinn, so can not be changed")
 
 // Changes made directly in Altinn cause no event in the cluster. Each resource is looked at again
 // every requeueInterval, and Altinn is read again once the last sync is older than staleSyncThreshold.
@@ -260,7 +260,7 @@ func withdrawalRejected(resource *altinnatorv1alpha1.MaskinportenSchemaResource)
 	return ready != nil && ready.ObservedGeneration == resource.Generation && ready.Reason == reasonWithdrawRejected
 }
 
-// sync returns the fields it overwrote in a resource that was already in Altinn, also when a later step fails
+// Sync makes the resource in Altinn match the spec, and returns the fields it overwrote in a resource that was already in Altinnn, also when a later step fails
 func (r *MaskinportenSchemaResourceReconciler) sync(
 	ctx context.Context,
 	resource *altinnatorv1alpha1.MaskinportenSchemaResource,

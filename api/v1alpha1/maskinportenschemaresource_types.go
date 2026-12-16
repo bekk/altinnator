@@ -172,6 +172,7 @@ type MaskinportenSchemaResourceStatus struct {
 // +kubebuilder:printcolumn:name="Ready",type=string,JSONPath=`.status.conditions[?(@.type=="Ready")].status`
 // +kubebuilder:printcolumn:name="Reason",type=string,JSONPath=`.status.conditions[?(@.type=="Ready")].reason`
 // +kubebuilder:printcolumn:name="Drift",type=string,JSONPath=`.status.conditions[?(@.type=="DriftCorrected")].status`
+// +kubebuilder:printcolumn:name="Synced",type=date,JSONPath=`.status.synchronizationTime`
 
 // MaskinportenSchemaResource is a resource of type MaskinportenSchema in Altinn's Resource Registry.
 type MaskinportenSchemaResource struct {

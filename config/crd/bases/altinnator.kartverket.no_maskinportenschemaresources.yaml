@@ -27,6 +27,9 @@ spec:
     - jsonPath: .status.conditions[?(@.type=="DriftCorrected")].status
       name: Drift
       type: string
+    - jsonPath: .status.synchronizationTime
+      name: Synced
+      type: date
     name: v1alpha1
     schema:
       openAPIV3Schema:

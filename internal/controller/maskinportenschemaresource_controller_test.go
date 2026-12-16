@@ -636,7 +636,7 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 
 	It("does not count the first sync as drift", func() {
 		registry.inAltinn = sameAsSpec()
-		registry.inAltinn.Title.Nb = "Endret i Altinn"
+		registry.inAltinn.Title.Nb = "Eksisterende tekst i Altinn"
 		registry.hasPolicy = true
 
 		_, err := reconcile()
