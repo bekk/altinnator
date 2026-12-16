@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/kartverket/altinnator/pkg/altinn/auth"
+	"github.com/kartverket/altinnator/pkg/log"
 )
 
 const (
@@ -326,6 +327,8 @@ func (c *Client) WithdrawMaskinportenSchema(ctx context.Context, id string) erro
 	}
 	// Altinn makes a new version even when nothing changes
 	if r.Status == statusWithdrawn && !r.Delegable && !r.Visible {
+		logger := log.GetLogger(ctx)
+		logger.Debug("The resource is already withdrawn in Altinn, so nothing is written")
 		return nil
 	}
 
@@ -340,6 +343,8 @@ func (c *Client) WithdrawMaskinportenSchema(ctx context.Context, id string) erro
 	if _, err := c.write(ctx, http.MethodPut, resourceURL, "application/json", body, http.StatusOK); err != nil {
 		return fmt.Errorf("withdrawing resource %s in Altinn: %w", id, err)
 	}
+	logger := log.GetLogger(ctx)
+	logger.Info("Withdrew the resource in Altinn")
 	return nil
 }
 
