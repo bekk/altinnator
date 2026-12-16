@@ -22,6 +22,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+	"sigs.k8s.io/controller-runtime/pkg/config"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 )
 
@@ -875,7 +876,12 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 	It("gets an event recorder from the manager when it has none", func() {
 		scheme := runtime.NewScheme()
 		Expect(altinnatorv1alpha1.AddToScheme(scheme)).To(Succeed())
-		mgr, err := ctrl.NewManager(cfg, ctrl.Options{Scheme: scheme, Metrics: metricsserver.Options{BindAddress: "0"}})
+		skipNameValidation := true
+		mgr, err := ctrl.NewManager(cfg, ctrl.Options{
+			Scheme:     scheme,
+			Metrics:    metricsserver.Options{BindAddress: "0"},
+			Controller: config.Controller{SkipNameValidation: &skipNameValidation},
+		})
 		Expect(err).NotTo(HaveOccurred())
 		reconciler := &controller.MaskinportenSchemaResourceReconciler{Client: mgr.GetClient(), Registry: registry}
 
