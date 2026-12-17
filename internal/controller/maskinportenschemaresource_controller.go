@@ -260,7 +260,8 @@ func withdrawalRejected(resource *altinnatorv1alpha1.MaskinportenSchemaResource)
 	return ready != nil && ready.ObservedGeneration == resource.Generation && ready.Reason == reasonWithdrawRejected
 }
 
-// Sync makes the resource in Altinn match the spec, and returns the fields it overwrote in a resource that was already in Altinnn, also when a later step fails
+// sync makes the resource in Altinn match the spec, and returns the fields it overwrote in a resource that was already
+// in Altinn, also when a later step fails
 func (r *MaskinportenSchemaResourceReconciler) sync(
 	ctx context.Context,
 	resource *altinnatorv1alpha1.MaskinportenSchemaResource,
