@@ -161,10 +161,14 @@ func refused(resource *altinnatorv1alpha1.MaskinportenSchemaResource) bool {
 }
 
 // syncedBefore says whether Altinn has matched the current spec, so that a difference now was made in Altinn.
-// DriftCorrected is only set by a sync that wrote the spec to Altinn, and it shows that even when the last sync failed.
+// DriftCorrected is only set for a spec that was synced, and it shows that even when the last sync failed.
 func syncedBefore(resource *altinnatorv1alpha1.MaskinportenSchemaResource) bool {
+	return inSync(resource) || driftNotedForThisSpec(resource)
+}
+
+func driftNotedForThisSpec(resource *altinnatorv1alpha1.MaskinportenSchemaResource) bool {
 	drift := meta.FindStatusCondition(resource.Status.Conditions, driftCondition)
-	return inSync(resource) || drift != nil && drift.ObservedGeneration == resource.Generation
+	return drift != nil && drift.ObservedGeneration == resource.Generation
 }
 
 func (r *MaskinportenSchemaResourceReconciler) removeResyncAnnotation(
@@ -260,7 +264,8 @@ func withdrawalRejected(resource *altinnatorv1alpha1.MaskinportenSchemaResource)
 	return ready != nil && ready.ObservedGeneration == resource.Generation && ready.Reason == reasonWithdrawRejected
 }
 
-// Sync makes the resource in Altinn match the spec, and returns the fields it overwrote in a resource that was already in Altinnn, also when a later step fails
+// sync makes the resource in Altinn match the spec, and returns the fields it overwrote in a resource that was already
+// in Altinn, also when a later step fails
 func (r *MaskinportenSchemaResourceReconciler) sync(
 	ctx context.Context,
 	resource *altinnatorv1alpha1.MaskinportenSchemaResource,
@@ -314,6 +319,11 @@ func (r *MaskinportenSchemaResourceReconciler) noteDrift(
 		drift.Status, drift.Reason = metav1.ConditionTrue, "ChangedInAltinn"
 		drift.Message = "Overwrote changes made in Altinn to: " + strings.Join(overwritten, ", ")
 		r.Recorder.Eventf(resource, nil, corev1.EventTypeWarning, drift.Reason, "Overwrite", "%s", drift.Message)
+	case syncErr != nil && syncedBefore && !driftNotedForThisSpec(resource):
+		// The failed sync sets Ready to False, and a resource synced by an older Altinnator has no DriftCorrected,
+		// so without this the next try could not tell that the spec was synced before
+		drift.Status, drift.Reason = metav1.ConditionUnknown, "NotChecked"
+		drift.Message = "Could not compare Altinn with the spec at the last sync"
 	case syncErr != nil || driftShownForThisSpec(resource):
 		return false
 	default:

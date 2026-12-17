@@ -44,7 +44,7 @@ the spec changes or the annotation is set.
 
 When Altinnator overwrites a change made directly in Altinn, it sets the condition `DriftCorrected` to `True` with
 the fields it overwrote, and emits a `Warning` event on the resource. The condition goes back to `False` the next
-time Altinn matches the spec.
+time Altinn matches the spec. It is `Unknown` when a sync failed before Altinnator could compare Altinn with the spec.
 
 It will handle two kinds, both in `altinnator.kartverket.no/v1alpha1`:
 

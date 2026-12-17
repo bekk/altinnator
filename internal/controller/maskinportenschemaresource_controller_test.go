@@ -719,6 +719,29 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		Expect(driftCondition().Status).To(Equal(metav1.ConditionTrue))
 	})
 
+	It("shows drift found when trying again after a check failed for a spec synced without DriftCorrected", func() {
+		markReady()
+		registry.getErr = errors.New("reading resource acme-example-api from Altinn: responded 503")
+
+		_, err := reconcile()
+
+		Expect(err).To(HaveOccurred())
+		Expect(driftCondition()).To(PointTo(MatchFields(IgnoreExtras, Fields{
+			"Status": Equal(metav1.ConditionUnknown), "Reason": Equal("NotChecked"),
+		})))
+
+		registry.getErr = nil
+		registry.inAltinn = sameAsSpec()
+		registry.inAltinn.Title.Nb = "Endret i Altinn"
+		registry.hasPolicy = true
+
+		_, err = reconcile()
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(recorder.Events).To(Receive(Equal("Warning ChangedInAltinn Overwrote changes made in Altinn to: title")))
+		Expect(driftCondition().Status).To(Equal(metav1.ConditionTrue))
+	})
+
 	It("leaves DriftCorrected as it was when the sync fails before writing", func() {
 		markReady()
 		markDriftCorrected()
