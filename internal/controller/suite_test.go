@@ -8,6 +8,7 @@ import (
 
 	altinnatorv1alpha1 "github.com/kartverket/altinnator/api/v1alpha1"
 	"github.com/kartverket/altinnator/internal/controller"
+	"github.com/kartverket/altinnator/internal/mps"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"k8s.io/client-go/kubernetes/scheme"
@@ -77,8 +78,8 @@ var _ = BeforeSuite(func() {
 	})
 	Expect(err).NotTo(HaveOccurred())
 	err = (&controller.MaskinportenSchemaResourceReconciler{
-		Client:   mgr.GetClient(),
-		Registry: &fakeRegistry{},
+		Client: mgr.GetClient(),
+		Altinn: mps.NewService(&fakeRegistry{}),
 	}).SetupWithManager(mgr)
 	Expect(err).NotTo(HaveOccurred())
 

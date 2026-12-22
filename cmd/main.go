@@ -29,6 +29,7 @@ import (
 
 	altinnatorv1alpha1 "github.com/kartverket/altinnator/api/v1alpha1"
 	"github.com/kartverket/altinnator/internal/controller"
+	"github.com/kartverket/altinnator/internal/mps"
 	"github.com/kartverket/altinnator/internal/webhook/maskinportenschemaresource"
 	// +kubebuilder:scaffold:imports
 )
@@ -170,9 +171,9 @@ func main() {
 	)
 	if err = (&controller.MaskinportenSchemaResourceReconciler{
 		Client: mgr.GetClient(),
-		Registry: altinn.NewClient(
+		Altinn: mps.NewService(altinn.NewClient(
 			env.AltinnPlatformBaseURL, altinnHTTPClient, env.AltinnOrgNumber, env.AltinnOrgCode, tokens,
-		),
+		)),
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "MaskinportenSchemaResource")
 		os.Exit(1)

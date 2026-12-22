@@ -9,6 +9,7 @@ import (
 	"time"
 
 	altinnatorv1alpha1 "github.com/kartverket/altinnator/api/v1alpha1"
+	"github.com/kartverket/altinnator/internal/mps"
 	"github.com/kartverket/altinnator/pkg/altinn"
 	"github.com/kartverket/altinnator/pkg/log"
 	corev1 "k8s.io/api/core/v1"
@@ -40,11 +41,6 @@ const reasonWithdrawRejected = "WithdrawRejected"
 
 const withdrawFinalizer = "altinnator.kartverket.no/withdraw"
 
-// Altinn's status for a resource that is not visible and cannot be delegated
-const statusWithdrawn = "Withdrawn"
-
-var errWithdrawn = errors.New("withdrawn in Altinn, so can not be changed")
-
 // Changes made directly in Altinn cause no event in the cluster. Each resource is looked at again
 // every requeueInterval, and Altinn is read again once the last sync is older than staleSyncThreshold.
 const (
@@ -55,21 +51,10 @@ const (
 // Lets a team have Altinn read again before the last sync is stale
 const resyncAnnotation = "altinnator.kartverket.no/resync"
 
-// registry is what the controller needs from Altinn's Resource Registry
-type registry interface {
-	GetMaskinportenSchema(ctx context.Context, id string) (*altinn.MaskinportenSchema, error)
-	CreateMaskinportenSchema(ctx context.Context, id string, content altinn.MaskinportenSchemaContent) error
-	UpdateMaskinportenSchema(ctx context.Context, id string, content altinn.MaskinportenSchemaContent) error
-	// HasMaskinportenSchemaPolicy reports whether the policy in Altinn is the one every MaskinportenSchema gets
-	HasMaskinportenSchemaPolicy(ctx context.Context, id string) (bool, error)
-	SetMaskinportenSchemaPolicy(ctx context.Context, id string) error
-	WithdrawMaskinportenSchema(ctx context.Context, id string) (bool, error)
-}
-
 // MaskinportenSchemaResourceReconciler reconciles a MaskinportenSchemaResource object
 type MaskinportenSchemaResourceReconciler struct {
 	client.Client
-	Registry registry
+	Altinn   *mps.Service
 	Recorder events.EventRecorder
 }
 
@@ -130,8 +115,9 @@ func (r *MaskinportenSchemaResourceReconciler) Reconcile(ctx context.Context, re
 	}
 
 	syncedBefore := syncedBefore(resource)
-	overwritten, syncErr := r.sync(ctx, resource)
-	driftChanged := r.noteDrift(resource, overwritten, syncedBefore, syncErr)
+	syncCtx := ctrl.LoggerInto(ctx, ctrl.LoggerFrom(ctx).WithValues("wasInSync", inSync(resource)))
+	result, syncErr := r.Altinn.Sync(syncCtx, resource.Spec.ResourceID, contentFrom(resource.Spec))
+	driftChanged := r.noteDrift(resource, result.Overwritten, syncedBefore, syncErr)
 	if err := r.report(ctx, resource, syncErr, driftChanged); err != nil {
 		return ctrl.Result{}, err
 	}
@@ -252,18 +238,7 @@ func (r *MaskinportenSchemaResourceReconciler) withdraw(
 			rLog.Debug("Not withdrawing again, since Altinn rejected the withdrawal and the spec has not changed")
 			return nil
 		}
-		wrote, err := r.Registry.WithdrawMaskinportenSchema(ctx, resource.Spec.ResourceID)
-		switch {
-		case err == nil && wrote:
-			rLog.Info("Withdrew the resource in Altinn")
-		case err == nil:
-			rLog.Debug("The resource is already withdrawn in Altinn, so nothing is written")
-		// There is nothing of ours to withdraw, and keeping the finalizer would stop the MaskinportenSchemaResource
-		// from ever being deleted
-		case errors.Is(err, altinn.ErrNotFound) || errors.Is(err, altinn.ErrTaken):
-			rLog.Debug("There is nothing of ours to withdraw in Altinn", "error", err.Error())
-			err = nil
-		}
+		_, err := r.Altinn.Withdraw(ctx, resource.Spec.ResourceID)
 		if err != nil {
 			err = fmt.Errorf("failed to withdraw resource %s in Altinn: %w", resource.Spec.ResourceID, err)
 			rejected := errors.Is(err, altinn.ErrRejected)
@@ -304,60 +279,6 @@ func (r *MaskinportenSchemaResourceReconciler) withdraw(
 func withdrawalRejected(resource *altinnatorv1alpha1.MaskinportenSchemaResource) bool {
 	ready := meta.FindStatusCondition(resource.Status.Conditions, readyCondition)
 	return ready != nil && ready.ObservedGeneration == resource.Generation && ready.Reason == reasonWithdrawRejected
-}
-
-// sync makes the resource in Altinn match the spec, and returns the fields it overwrote in a resource that was already
-// in Altinn, also when a later step fails
-func (r *MaskinportenSchemaResourceReconciler) sync(
-	ctx context.Context,
-	resource *altinnatorv1alpha1.MaskinportenSchemaResource,
-) ([]string, error) {
-	rLog := log.GetLogger(ctx)
-	id := resource.Spec.ResourceID
-	want := contentFrom(resource.Spec)
-	wasInSync := inSync(resource)
-	have, err := r.Registry.GetMaskinportenSchema(ctx, id)
-	created := errors.Is(err, altinn.ErrNotFound)
-	var overwritten []string
-	switch {
-	case err == nil && have.Status == statusWithdrawn:
-		return nil, fmt.Errorf("resource %s: %w", id, errWithdrawn)
-	case created:
-		if err = r.Registry.CreateMaskinportenSchema(ctx, id, want); err == nil {
-			rLog.Info("Created the resource in Altinn", "wasInSync", wasInSync)
-		}
-	case err == nil:
-		changed := changedFields(want, have)
-		if len(changed) == 0 {
-			rLog.Debug("The resource in Altinn matches the spec")
-			break
-		}
-		if err = r.Registry.UpdateMaskinportenSchema(ctx, id, want); err == nil {
-			rLog.Info("Updated the resource in Altinn", "fields", changed, "wasInSync", wasInSync)
-			overwritten = changed
-		}
-	}
-	if err != nil {
-		return nil, err
-	}
-	// Altinn logs every policy written as a change, so it is only written when it differs
-	hasPolicy, err := r.Registry.HasMaskinportenSchemaPolicy(ctx, id)
-	if err != nil {
-		return overwritten, err
-	}
-	if hasPolicy {
-		rLog.Debug("The policy in Altinn is the one every MaskinportenSchema gets")
-		return overwritten, nil
-	}
-	if err := r.Registry.SetMaskinportenSchemaPolicy(ctx, id); err != nil {
-		return overwritten, err
-	}
-	rLog.Info("Set the policy in Altinn", "wasInSync", wasInSync)
-	// A new resource gets its policy as part of being created
-	if !created {
-		overwritten = append(overwritten, "policy")
-	}
-	return overwritten, nil
 }
 
 // noteDrift shows changes made in Altinn that the sync overwrote, and returns whether the status changed. A difference
@@ -418,7 +339,7 @@ func (r *MaskinportenSchemaResourceReconciler) report(
 	case errors.Is(err, altinn.ErrTaken):
 		ready.Status, ready.Reason, ready.Message = metav1.ConditionFalse, reasonTaken, err.Error()
 		err = nil
-	case errors.Is(err, errWithdrawn):
+	case errors.Is(err, mps.ErrWithdrawn):
 		ready.Status, ready.Reason, ready.Message = metav1.ConditionFalse, reasonWithdrawn, err.Error()
 		err = nil
 	case err != nil:
@@ -454,27 +375,4 @@ func contentFrom(spec altinnatorv1alpha1.MaskinportenSchemaResourceSpec) altinn.
 		content.Keywords = append(content.Keywords, altinn.Keyword(keyword))
 	}
 	return content
-}
-
-// changedFields names, as in the spec, the fields that differ in Altinn. slices.Equal counts a missing list and an
-// empty one as the same, so an empty list from Altinn is no change.
-func changedFields(want altinn.MaskinportenSchemaContent, have *altinn.MaskinportenSchema) []string {
-	var changed []string
-	for _, field := range []struct {
-		name    string
-		differs bool
-	}{
-		{"scopes", !slices.Equal(want.Scopes, have.Scopes)},
-		{"title", want.Title != have.Title},
-		{"description", want.Description != have.Description},
-		{"delegationDescription", want.DelegationDescription != have.DelegationDescription},
-		{"homepage", want.Homepage != have.Homepage},
-		{"contactPoints", !slices.Equal(want.ContactPoints, have.ContactPoints)},
-		{"keywords", !slices.Equal(want.Keywords, have.Keywords)},
-	} {
-		if field.differs {
-			changed = append(changed, field.name)
-		}
-	}
-	return changed
 }
