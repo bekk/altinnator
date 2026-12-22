@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	altinnatorv1alpha1 "github.com/kartverket/altinnator/api/v1alpha1"
@@ -132,11 +131,20 @@ func (r *MaskinportenSchemaResourceReconciler) sync(
 		return ctrl.Result{}, err
 	}
 
-	syncedBefore := syncedBefore(resource)
 	syncCtx := ctrl.LoggerInto(ctx, ctrl.LoggerFrom(ctx).WithValues("wasInSync", inSync(resource)))
 	result, syncErr := r.Altinn.Sync(syncCtx, resource.Spec.ResourceID, contentFrom(resource.Spec))
-	driftChanged := r.noteDrift(resource, result.Overwritten, syncedBefore, syncErr)
-	if err := r.report(ctx, resource, syncErr, driftChanged); err != nil {
+	recorded := recordSync(resource, result, syncErr, time.Now())
+	if recorded.drift != "" {
+		r.Recorder.Eventf(resource, nil, corev1.EventTypeWarning, reasonChangedInAltinn, "Overwrite", "%s", recorded.drift)
+	}
+	var err error
+	if recorded.retry {
+		err = syncErr
+	}
+	if recorded.changed {
+		err = errors.Join(err, r.Status().Update(ctx, resource))
+	}
+	if err != nil {
 		return ctrl.Result{}, err
 	}
 	// Left in place, the annotation could not be set again to have the resource looked at again
@@ -158,17 +166,6 @@ func readyReason(resource *altinnatorv1alpha1.MaskinportenSchemaResource) string
 		return ready.Reason
 	}
 	return ""
-}
-
-// syncedBefore says whether Altinn has matched the current spec, so that a difference now was made in Altinn.
-// DriftCorrected is only set for a spec that was synced, and it shows that even when the last sync failed.
-func syncedBefore(resource *altinnatorv1alpha1.MaskinportenSchemaResource) bool {
-	return inSync(resource) || driftNotedForThisSpec(resource)
-}
-
-func driftNotedForThisSpec(resource *altinnatorv1alpha1.MaskinportenSchemaResource) bool {
-	drift := meta.FindStatusCondition(resource.Status.Conditions, driftCondition)
-	return drift != nil && drift.ObservedGeneration == resource.Generation
 }
 
 func (r *MaskinportenSchemaResourceReconciler) removeResyncAnnotation(
@@ -265,80 +262,6 @@ func (r *MaskinportenSchemaResourceReconciler) letGo(
 	rLog := log.GetLogger(ctx)
 	rLog.Debug("Removed the withdraw finalizer, so the MaskinportenSchemaResource can go")
 	return nil
-}
-
-// noteDrift shows changes made in Altinn that the sync overwrote, and returns whether the status changed. A difference
-// found before the spec was synced comes from the spec changing, not from Altinn.
-func (r *MaskinportenSchemaResourceReconciler) noteDrift(
-	resource *altinnatorv1alpha1.MaskinportenSchemaResource,
-	overwritten []string,
-	syncedBefore bool,
-	syncErr error,
-) bool {
-	drift := metav1.Condition{Type: driftCondition, ObservedGeneration: resource.Generation}
-	switch {
-	case syncedBefore && len(overwritten) > 0:
-		drift.Status, drift.Reason = metav1.ConditionTrue, "ChangedInAltinn"
-		drift.Message = "Overwrote changes made in Altinn to: " + strings.Join(overwritten, ", ")
-		r.Recorder.Eventf(resource, nil, corev1.EventTypeWarning, drift.Reason, "Overwrite", "%s", drift.Message)
-	case syncErr != nil && syncedBefore && !driftNotedForThisSpec(resource):
-		// The failed sync sets Ready to False, and a resource synced by an older Altinnator has no DriftCorrected,
-		// so without this the next try could not tell that the spec was synced before
-		drift.Status, drift.Reason = metav1.ConditionUnknown, "NotChecked"
-		drift.Message = "Could not compare Altinn with the spec at the last sync"
-	case syncErr != nil || driftShownForThisSpec(resource):
-		return false
-	default:
-		drift.Status, drift.Reason = metav1.ConditionFalse, "MatchesSpec"
-		drift.Message = "Found no changes made in Altinn at the last sync"
-	}
-	return meta.SetStatusCondition(&resource.Status.Conditions, drift)
-}
-
-// driftShownForThisSpec says whether drift found for the current spec is still to be shown. A sync that follows a
-// failed one cannot tell whether Altinn was changed, so it leaves the drift the failed one found.
-func driftShownForThisSpec(resource *altinnatorv1alpha1.MaskinportenSchemaResource) bool {
-	drift := meta.FindStatusCondition(resource.Status.Conditions, driftCondition)
-	return !inSync(resource) && drift != nil && drift.Status == metav1.ConditionTrue &&
-		drift.ObservedGeneration == resource.Generation
-}
-
-// report returns err only when trying again may help
-func (r *MaskinportenSchemaResourceReconciler) report(
-	ctx context.Context,
-	resource *altinnatorv1alpha1.MaskinportenSchemaResource,
-	err error,
-	statusChanged bool,
-) error {
-	ready := metav1.Condition{
-		Type:               readyCondition,
-		Status:             metav1.ConditionTrue,
-		Reason:             "Synced",
-		Message:            "The resource in Altinn matches the spec",
-		ObservedGeneration: resource.Generation,
-	}
-	synced := err == nil
-	switch {
-	case errors.Is(err, altinn.ErrRejected):
-		ready.Status, ready.Reason, ready.Message = metav1.ConditionFalse, reasonRejected, err.Error()
-		err = nil
-	case errors.Is(err, altinn.ErrTaken):
-		ready.Status, ready.Reason, ready.Message = metav1.ConditionFalse, reasonTaken, err.Error()
-		err = nil
-	case errors.Is(err, mps.ErrWithdrawn):
-		ready.Status, ready.Reason, ready.Message = metav1.ConditionFalse, reasonWithdrawn, err.Error()
-		err = nil
-	case err != nil:
-		ready.Status, ready.Reason, ready.Message = metav1.ConditionFalse, "Failed", err.Error()
-	}
-	if synced {
-		now := metav1.Now()
-		resource.Status.SynchronizationTime = &now
-	}
-	if !meta.SetStatusCondition(&resource.Status.Conditions, ready) && !synced && !statusChanged {
-		return err
-	}
-	return errors.Join(err, r.Status().Update(ctx, resource))
 }
 
 func contentFrom(spec altinnatorv1alpha1.MaskinportenSchemaResourceSpec) altinn.MaskinportenSchemaContent {
