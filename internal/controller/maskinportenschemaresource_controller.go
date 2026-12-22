@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -96,20 +95,39 @@ func (r *MaskinportenSchemaResourceReconciler) Reconcile(ctx context.Context, re
 	))
 	rLog := log.GetLogger(ctx)
 
-	if !resource.DeletionTimestamp.IsZero() {
-		return ctrl.Result{}, r.withdraw(ctx, resource)
-	}
-	if upToDate(resource) {
+	switch action := decide(resource, time.Now()); action {
+	case actionSkipUpToDate:
 		rLog.Debug("Skipping, since the resource in Altinn matched the spec at the last sync",
 			"lastSync", resource.Status.SynchronizationTime.Time, "requeueAfter", requeueInterval.String())
 		return ctrl.Result{RequeueAfter: requeueInterval}, nil
-	}
-	if refused(resource) {
+	case actionSkipRefused:
 		rLog.Debug("Skipping, since Altinn refused the resource as it is. Change the spec or add the resync "+
 			"annotation to try again", "reason", readyReason(resource))
 		return ctrl.Result{}, nil
+	case actionWithdraw:
+		return ctrl.Result{}, r.withdraw(ctx, resource)
+	case actionSkipWithdrawRejected:
+		rLog.Debug("Not withdrawing again, since Altinn rejected the withdrawal and the spec has not changed")
+		return ctrl.Result{}, nil
+	case actionLetGo:
+		rLog.Debug("The deletionPolicy is no longer Withdraw, so the resource is left in Altinn")
+		return ctrl.Result{}, r.letGo(ctx, resource)
+	case actionLeave:
+		rLog.Debug("Being deleted without the withdraw finalizer, so the resource is left in Altinn")
+		return ctrl.Result{}, nil
+	case actionSync:
+		return r.sync(ctx, resource)
+	default:
+		return ctrl.Result{}, fmt.Errorf("unknown action %q", action)
 	}
+}
 
+// sync makes the resource in Altinn match the spec, and shows in the status how that went
+func (r *MaskinportenSchemaResourceReconciler) sync(
+	ctx context.Context,
+	resource *altinnatorv1alpha1.MaskinportenSchemaResource,
+) (ctrl.Result, error) {
+	rLog := log.GetLogger(ctx)
 	if err := r.setFinalizer(ctx, resource); err != nil {
 		return ctrl.Result{}, err
 	}
@@ -134,34 +152,12 @@ func (r *MaskinportenSchemaResourceReconciler) Reconcile(ctx context.Context, re
 	return ctrl.Result{RequeueAfter: requeueInterval}, nil
 }
 
-// upToDate says whether the resource in Altinn matched the spec recently enough that Altinn need not be read again
-func upToDate(resource *altinnatorv1alpha1.MaskinportenSchemaResource) bool {
-	lastSync := resource.Status.SynchronizationTime
-	_, resync := resource.Annotations[resyncAnnotation]
-	return inSync(resource) && lastSync != nil && time.Since(lastSync.Time) < staleSyncThreshold && !resync
-}
-
-// inSync says whether the resource in Altinn matched the current spec at the last sync
-func inSync(resource *altinnatorv1alpha1.MaskinportenSchemaResource) bool {
-	ready := meta.FindStatusCondition(resource.Status.Conditions, readyCondition)
-	return ready != nil && ready.Status == metav1.ConditionTrue && ready.ObservedGeneration == resource.Generation
-}
-
 // readyReason is the reason of the Ready condition, or "" when there is none
 func readyReason(resource *altinnatorv1alpha1.MaskinportenSchemaResource) string {
 	if ready := meta.FindStatusCondition(resource.Status.Conditions, readyCondition); ready != nil {
 		return ready.Reason
 	}
 	return ""
-}
-
-// refused says whether Altinn will never take the resource as it is, and neither a new spec nor the resync annotation
-// asks to try again
-func refused(resource *altinnatorv1alpha1.MaskinportenSchemaResource) bool {
-	ready := meta.FindStatusCondition(resource.Status.Conditions, readyCondition)
-	_, resync := resource.Annotations[resyncAnnotation]
-	return ready != nil && ready.ObservedGeneration == resource.Generation && !resync &&
-		slices.Contains([]string{reasonRejected, reasonTaken, reasonWithdrawn}, ready.Reason)
 }
 
 // syncedBefore says whether Altinn has matched the current spec, so that a difference now was made in Altinn.
@@ -179,7 +175,7 @@ func (r *MaskinportenSchemaResourceReconciler) removeResyncAnnotation(
 	ctx context.Context,
 	resource *altinnatorv1alpha1.MaskinportenSchemaResource,
 ) error {
-	if _, ok := resource.Annotations[resyncAnnotation]; !ok {
+	if !resyncRequested(resource) {
 		return nil
 	}
 	// Without the lock, removing the only annotation sends annotations: null, which would also remove any added
@@ -219,66 +215,56 @@ func (r *MaskinportenSchemaResourceReconciler) setFinalizer(
 	return nil
 }
 
-// withdraw withdraws the resource in Altinn when the deletionPolicy says so, since Altinn does not allow deleting it,
-// and then lets the MaskinportenSchemaResource go. It keeps the finalizer when withdrawing fails, and returns an error
-// only when trying again may help.
+// withdraw withdraws the resource in Altinn, since Altinn does not allow deleting it, and then lets the
+// MaskinportenSchemaResource go. It keeps the finalizer when withdrawing fails, and returns an error only when trying
+// again may help.
 func (r *MaskinportenSchemaResourceReconciler) withdraw(
 	ctx context.Context,
 	resource *altinnatorv1alpha1.MaskinportenSchemaResource,
 ) error {
-	rLog := log.GetLogger(ctx)
-	if !controllerutil.ContainsFinalizer(resource, withdrawFinalizer) {
-		rLog.Debug("Being deleted without the withdraw finalizer, so the resource is left in Altinn")
-		return nil
+	_, err := r.Altinn.Withdraw(ctx, resource.Spec.ResourceID)
+	if err == nil {
+		return r.letGo(ctx, resource)
 	}
-	// The deletionPolicy may have changed to Retain after the deletion started, for instance while Altinn was down
-	if resource.Spec.DeletionPolicy == altinnatorv1alpha1.DeletionPolicyWithdraw {
-		// Without this, a restart would send Altinn the withdrawal it already rejected
-		if withdrawalRejected(resource) {
-			rLog.Debug("Not withdrawing again, since Altinn rejected the withdrawal and the spec has not changed")
-			return nil
-		}
-		_, err := r.Altinn.Withdraw(ctx, resource.Spec.ResourceID)
-		if err != nil {
-			err = fmt.Errorf("failed to withdraw resource %s in Altinn: %w", resource.Spec.ResourceID, err)
-			rejected := errors.Is(err, altinn.ErrRejected)
-			reason := "WithdrawFailed"
-			if rejected {
-				reason = reasonWithdrawRejected
-			}
-			meta.SetStatusCondition(&resource.Status.Conditions, metav1.Condition{
-				Type:               readyCondition,
-				Status:             metav1.ConditionFalse,
-				Reason:             reason,
-				Message:            err.Error(),
-				ObservedGeneration: resource.Generation,
-			})
-			updateErr := r.Status().Update(ctx, resource)
-			// Altinn rejects the same withdrawal every time. A new spec, such as deletionPolicy Retain, tries again.
-			if rejected {
-				if updateErr == nil {
-					rLog.Info("Altinn rejected the withdrawal, so it is not tried again. Change the spec to try again, "+
-						"or set deletionPolicy Retain to let the MaskinportenSchemaResource go", "error", err.Error())
-				}
-				return updateErr
-			}
-			return errors.Join(err, updateErr)
-		}
-	} else {
-		rLog.Debug("The deletionPolicy is no longer Withdraw, so the resource is left in Altinn")
+
+	err = fmt.Errorf("failed to withdraw resource %s in Altinn: %w", resource.Spec.ResourceID, err)
+	rejected := errors.Is(err, altinn.ErrRejected)
+	reason := "WithdrawFailed"
+	if rejected {
+		reason = reasonWithdrawRejected
 	}
+	meta.SetStatusCondition(&resource.Status.Conditions, metav1.Condition{
+		Type:               readyCondition,
+		Status:             metav1.ConditionFalse,
+		Reason:             reason,
+		Message:            err.Error(),
+		ObservedGeneration: resource.Generation,
+	})
+	updateErr := r.Status().Update(ctx, resource)
+	if !rejected {
+		return errors.Join(err, updateErr)
+	}
+	// Altinn rejects the same withdrawal every time. A new spec, such as deletionPolicy Retain, tries again.
+	if updateErr == nil {
+		rLog := log.GetLogger(ctx)
+		rLog.Info("Altinn rejected the withdrawal, so it is not tried again. Change the spec to try again, "+
+			"or set deletionPolicy Retain to let the MaskinportenSchemaResource go", "error", err.Error())
+	}
+	return updateErr
+}
+
+// letGo removes the finalizer, so that the MaskinportenSchemaResource can be deleted
+func (r *MaskinportenSchemaResourceReconciler) letGo(
+	ctx context.Context,
+	resource *altinnatorv1alpha1.MaskinportenSchemaResource,
+) error {
 	controllerutil.RemoveFinalizer(resource, withdrawFinalizer)
 	if err := r.Update(ctx, resource); err != nil {
 		return fmt.Errorf("failed to remove finalizer: %w", err)
 	}
+	rLog := log.GetLogger(ctx)
 	rLog.Debug("Removed the withdraw finalizer, so the MaskinportenSchemaResource can go")
 	return nil
-}
-
-// withdrawalRejected says whether Altinn rejected withdrawing the resource as the spec is now
-func withdrawalRejected(resource *altinnatorv1alpha1.MaskinportenSchemaResource) bool {
-	ready := meta.FindStatusCondition(resource.Status.Conditions, readyCondition)
-	return ready != nil && ready.ObservedGeneration == resource.Generation && ready.Reason == reasonWithdrawRejected
 }
 
 // noteDrift shows changes made in Altinn that the sync overwrote, and returns whether the status changed. A difference
