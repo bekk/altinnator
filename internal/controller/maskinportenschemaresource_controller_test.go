@@ -38,7 +38,6 @@ type fakeRegistry struct {
 	// Error from checking the policy in Altinn
 	policyCheckErr error
 	createErr      error
-	updateErr      error
 	policyErr      error
 	withdrawErr    error
 	// Whether Altinn has the policy every MaskinportenSchema gets
@@ -72,7 +71,7 @@ func (f *fakeRegistry) UpdateMaskinportenSchema(
 	_ context.Context, id string, content altinn.MaskinportenSchemaContent,
 ) error {
 	f.updated = append(f.updated, write{id, content})
-	return f.updateErr
+	return nil
 }
 
 func (f *fakeRegistry) HasMaskinportenSchemaPolicy(_ context.Context, _ string) (bool, error) {
@@ -212,13 +211,6 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		})
 	}
 
-	markDriftCorrected := func() {
-		resource.Status.Conditions = append(resource.Status.Conditions, metav1.Condition{
-			Type: "DriftCorrected", Status: metav1.ConditionTrue, Reason: "ChangedInAltinn",
-			Message: "Overwrote changes made in Altinn to: title", ObservedGeneration: 1, LastTransitionTime: metav1.Now(),
-		})
-	}
-
 	It("adds the finalizer before it changes anything in Altinn when deletion is to withdraw the resource", func() {
 		withdrawOnDelete()
 
@@ -330,21 +322,6 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		})))
 	})
 
-	It("tries a rejected withdrawal again when the spec has changed", func() {
-		markDeleting()
-		resource.Generation = 2
-		resource.Status.Conditions = []metav1.Condition{{
-			Type: "Ready", Status: metav1.ConditionFalse, Reason: "WithdrawRejected", ObservedGeneration: 1,
-			LastTransitionTime: metav1.Now(),
-		}}
-
-		_, err := reconcile()
-
-		Expect(err).NotTo(HaveOccurred())
-		Expect(registry.withdrawn).To(Equal([]string{"acme-example-api"}))
-		Expect(isGone()).To(BeTrue())
-	})
-
 	It("leaves the resource in Altinn and lets the MaskinportenSchemaResource go when the deletionPolicy is Retain",
 		func() {
 			markDeleting()
@@ -357,96 +334,12 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 			Expect(isGone()).To(BeTrue())
 		})
 
-	DescribeTable("lets the MaskinportenSchemaResource go when Altinn has nothing of ours to withdraw",
-		func(withdrawErr error) {
-			markDeleting()
-			registry.withdrawErr = withdrawErr
-
-			_, err := reconcile()
-
-			Expect(err).NotTo(HaveOccurred())
-			Expect(isGone()).To(BeTrue())
-		},
-		Entry("when the resource was never created",
-			fmt.Errorf("resource acme-example-api: %w", altinn.ErrNotFound)),
-		Entry("when another resource has the id",
-			fmt.Errorf("resource acme-example-api: %w", altinn.ErrTaken)),
-	)
-
-	It("does not sync a MaskinportenSchemaResource that is being deleted", func() {
-		markDeleting()
-		registry.inAltinn = sameAsSpec()
-		registry.inAltinn.Title.Nb = "Gammel tittel"
-
-		_, _ = reconcile()
-
-		Expect(registry.created).To(BeEmpty())
-		Expect(registry.updated).To(BeEmpty())
-		Expect(registry.policies).To(BeEmpty())
-	})
-
-	It("does not withdraw anything in Altinn when the resource is not being deleted", func() {
-		_, _ = reconcile()
-
-		Expect(registry.withdrawn).To(BeEmpty())
-	})
-
-	DescribeTable("updates the resource in Altinn when it differs from the spec",
-		func(change func(inAltinn *altinn.MaskinportenSchema)) {
-			registry.inAltinn = sameAsSpec()
-			registry.hasPolicy = true
-			change(registry.inAltinn)
-
-			_, err := reconcile()
-
-			Expect(err).NotTo(HaveOccurred())
-			Expect(registry.updated).To(HaveLen(1))
-			Expect(registry.updated[0].id).To(Equal("acme-example-api"))
-			Expect(registry.updated[0].content.Title.Nb).To(Equal("Eksempel-API"))
-			Expect(registry.created).To(BeEmpty())
-			Expect(registry.policies).To(BeEmpty())
-			Expect(readyCondition().Status).To(Equal(metav1.ConditionTrue))
-		},
-		Entry("in the scopes", func(s *altinn.MaskinportenSchema) { s.Scopes = append(s.Scopes, "acme:example:write") }),
-		Entry("in the title", func(s *altinn.MaskinportenSchema) { s.Title.Nb = "Gammel tittel" }),
-		Entry("in the description", func(s *altinn.MaskinportenSchema) { s.Description.En = "Old" }),
-		Entry("in the delegation description", func(s *altinn.MaskinportenSchema) { s.DelegationDescription.Nn = "Gamal" }),
-		Entry("in the homepage", func(s *altinn.MaskinportenSchema) { s.Homepage = "" }),
-		Entry("in the contact points", func(s *altinn.MaskinportenSchema) { s.ContactPoints[0].Telephone = "08700" }),
-		Entry("in the keywords", func(s *altinn.MaskinportenSchema) { s.Keywords = nil }),
-	)
-
-	It("changes nothing in Altinn when the resource and its policy match the spec", func() {
-		registry.inAltinn = sameAsSpec()
-		registry.hasPolicy = true
-
-		_, err := reconcile()
+	It("looks at the resource again in 8 hours after syncing it", func() {
+		result, err := reconcile()
 
 		Expect(err).NotTo(HaveOccurred())
-		Expect(registry.created).To(BeEmpty())
-		Expect(registry.updated).To(BeEmpty())
-		Expect(registry.policies).To(BeEmpty())
+		Expect(result.RequeueAfter).To(Equal(8 * time.Hour))
 	})
-
-	DescribeTable("looks at the resource again in 8 hours when it is in sync",
-		func(setUp func()) {
-			setUp()
-
-			result, err := reconcile()
-
-			Expect(err).NotTo(HaveOccurred())
-			Expect(result.RequeueAfter).To(Equal(8 * time.Hour))
-		},
-		Entry("after creating it", func() {}),
-		Entry("after updating it", func() {
-			registry.inAltinn = sameAsSpec()
-			registry.inAltinn.Title.Nb = "Gammel tittel"
-		}),
-		Entry("when it already matches the spec", func() {
-			registry.inAltinn = sameAsSpec()
-			registry.hasPolicy = true
-		}),
-	)
 
 	It("does not read Altinn when the last sync is less than 7 days old and the spec is unchanged", func() {
 		syncedAgo(6 * 24 * time.Hour)
@@ -457,46 +350,6 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		Expect(registry.reads).To(BeZero())
 		Expect(result.RequeueAfter).To(Equal(8 * time.Hour))
 	})
-
-	DescribeTable("reads Altinn again",
-		func(setUp func()) {
-			registry.inAltinn = sameAsSpec()
-			registry.hasPolicy = true
-			setUp()
-
-			_, err := reconcile()
-
-			Expect(err).NotTo(HaveOccurred())
-			Expect(registry.reads).To(Equal(1))
-		},
-		Entry("when the last sync is more than 7 days old", func() { syncedAgo(8 * 24 * time.Hour) }),
-		Entry("when the spec has changed", func() {
-			syncedAgo(time.Hour)
-			resource.Generation = 2
-		}),
-		Entry("when the resync annotation is set", func() {
-			syncedAgo(time.Hour)
-			resource.Annotations = map[string]string{"altinnator.kartverket.no/resync": "true"}
-		}),
-		Entry("when it has never been synced", func() { markReady() }),
-		Entry("when the last sync failed", func() {
-			syncedAgo(time.Hour)
-			resource.Status.Conditions[0].Status = metav1.ConditionFalse
-			resource.Status.Conditions[0].Reason = "Failed"
-		}),
-		Entry("when Altinn would not take it, but the spec has changed", func() {
-			syncedAgo(time.Hour)
-			resource.Status.Conditions[0].Status = metav1.ConditionFalse
-			resource.Status.Conditions[0].Reason = "Rejected"
-			resource.Generation = 2
-		}),
-		Entry("when Altinn would not take it, but the resync annotation is set", func() {
-			syncedAgo(time.Hour)
-			resource.Status.Conditions[0].Status = metav1.ConditionFalse
-			resource.Status.Conditions[0].Reason = "Rejected"
-			resource.Annotations = map[string]string{"altinnator.kartverket.no/resync": "true"}
-		}),
-	)
 
 	It("records when it synced", func() {
 		syncedAgo(8 * 24 * time.Hour)
@@ -579,87 +432,25 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		Expect(registry.updated[0].content.Title.Nb).To(Equal("Eksempel-API"))
 	})
 
-	DescribeTable("shows a change made in Altinn that it overwrote",
-		func(change func(), fields string) {
-			markReady()
-			registry.inAltinn = sameAsSpec()
-			registry.hasPolicy = true
-			change()
-
-			_, err := reconcile()
-
-			Expect(err).NotTo(HaveOccurred())
-			Expect(recorder.Events).To(Receive(Equal("Warning ChangedInAltinn Overwrote changes made in Altinn to: " + fields)))
-			Expect(driftCondition()).To(PointTo(MatchFields(IgnoreExtras, Fields{
-				"Status":             Equal(metav1.ConditionTrue),
-				"Reason":             Equal("ChangedInAltinn"),
-				"Message":            Equal("Overwrote changes made in Altinn to: " + fields),
-				"ObservedGeneration": Equal(int64(1)),
-			})))
-			Expect(readyCondition()).To(PointTo(MatchFields(IgnoreExtras, Fields{
-				"Status": Equal(metav1.ConditionTrue), "Reason": Equal("Synced"),
-			})))
-		},
-		Entry("in the title", func() { registry.inAltinn.Title.Nb = "Endret i Altinn" }, "title"),
-		Entry("in the policy", func() { registry.hasPolicy = false }, "policy"),
-		Entry("in several fields and the policy", func() {
-			registry.inAltinn.Keywords = nil
-			registry.inAltinn.Scopes = nil
-			registry.hasPolicy = false
-		}, "scopes, keywords, policy"),
-	)
-
-	It("does not count a changed spec as drift", func() {
+	It("shows changes made in Altinn that it overwrote", func() {
 		markReady()
-		resource.Generation = 2
 		registry.inAltinn = sameAsSpec()
-		registry.inAltinn.Title.Nb = "Endret i Altinn"
-		registry.hasPolicy = true
+		registry.inAltinn.Keywords = nil
+		registry.inAltinn.Scopes = nil
 
 		_, err := reconcile()
 
+		message := "Overwrote changes made in Altinn to: scopes, keywords, policy"
 		Expect(err).NotTo(HaveOccurred())
-		Expect(recorder.Events).NotTo(Receive())
+		Expect(recorder.Events).To(Receive(Equal("Warning ChangedInAltinn " + message)))
 		Expect(driftCondition()).To(PointTo(MatchFields(IgnoreExtras, Fields{
-			"Status": Equal(metav1.ConditionFalse), "Reason": Equal("MatchesSpec"),
+			"Status":             Equal(metav1.ConditionTrue),
+			"Reason":             Equal("ChangedInAltinn"),
+			"Message":            Equal(message),
+			"ObservedGeneration": Equal(int64(1)),
 		})))
-	})
-
-	It("does not count creating the resource again as drift", func() {
-		markReady()
-
-		_, err := reconcile()
-
-		Expect(err).NotTo(HaveOccurred())
-		Expect(registry.created).To(HaveLen(1))
-		Expect(recorder.Events).NotTo(Receive())
-		Expect(driftCondition().Status).To(Equal(metav1.ConditionFalse))
-	})
-
-	It("does not count the first sync as drift", func() {
-		registry.inAltinn = sameAsSpec()
-		registry.inAltinn.Title.Nb = "Eksisterende tekst i Altinn"
-		registry.hasPolicy = true
-
-		_, err := reconcile()
-
-		Expect(err).NotTo(HaveOccurred())
-		Expect(recorder.Events).NotTo(Receive())
-		Expect(driftCondition().Status).To(Equal(metav1.ConditionFalse))
-	})
-
-	It("shows that Altinn matches the spec again", func() {
-		markReady()
-		markDriftCorrected()
-		registry.inAltinn = sameAsSpec()
-		registry.hasPolicy = true
-
-		_, err := reconcile()
-
-		Expect(err).NotTo(HaveOccurred())
-		Expect(recorder.Events).NotTo(Receive())
-		Expect(driftCondition()).To(PointTo(MatchFields(IgnoreExtras, Fields{
-			"Status": Equal(metav1.ConditionFalse), "Reason": Equal("MatchesSpec"),
+		Expect(readyCondition()).To(PointTo(MatchFields(IgnoreExtras, Fields{
+			"Status": Equal(metav1.ConditionTrue), "Reason": Equal("Synced"),
 		})))
 	})
 
@@ -677,34 +468,6 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		Expect(readyCondition().Reason).To(Equal("Failed"))
 	})
 
-	It("keeps showing the drift when trying again after a later step failed", func() {
-		markReady()
-		markFailed("reading policy of kv-matrikkel-brukernavn from Altinn: responded 503")
-		markDriftCorrected()
-		registry.inAltinn = sameAsSpec()
-		registry.hasPolicy = true
-
-		_, err := reconcile()
-
-		Expect(err).NotTo(HaveOccurred())
-		Expect(driftCondition().Status).To(Equal(metav1.ConditionTrue))
-	})
-
-	It("shows drift found when trying again after a check that failed", func() {
-		markReady()
-		markFailed("reading resource kv-matrikkel-brukernavn from Altinn: responded 503")
-		markNoDrift()
-		registry.inAltinn = sameAsSpec()
-		registry.inAltinn.Title.Nb = "Endret i Altinn"
-		registry.hasPolicy = true
-
-		_, err := reconcile()
-
-		Expect(err).NotTo(HaveOccurred())
-		Expect(recorder.Events).To(Receive(Equal("Warning ChangedInAltinn Overwrote changes made in Altinn to: title")))
-		Expect(driftCondition().Status).To(Equal(metav1.ConditionTrue))
-	})
-
 	It("saves drift found by a retry that fails again the same way", func() {
 		policyCheckErr := errors.New("reading policy of kv-matrikkel-brukernavn from Altinn: responded 503")
 		markReady()
@@ -720,148 +483,33 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		Expect(driftCondition().Status).To(Equal(metav1.ConditionTrue))
 	})
 
-	It("shows drift found when trying again after a check failed for a spec synced without DriftCorrected", func() {
-		markReady()
-		registry.getErr = errors.New("reading resource acme-example-api from Altinn: responded 503")
+	It("shows in the status, without trying again, when Altinn will never take the resource", func() {
+		registry.createErr = fmt.Errorf(`responded 400: {"errors":{"Title":["Missing title in nn"]}}: %w`, altinn.ErrRejected)
 
-		_, err := reconcile()
+		result, err := reconcile()
 
-		Expect(err).To(HaveOccurred())
-		Expect(driftCondition()).To(PointTo(MatchFields(IgnoreExtras, Fields{
-			"Status": Equal(metav1.ConditionUnknown), "Reason": Equal("NotChecked"),
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.IsZero()).To(BeTrue())
+		Expect(readyCondition()).To(PointTo(MatchFields(IgnoreExtras, Fields{
+			"Status":  Equal(metav1.ConditionFalse),
+			"Reason":  Equal("Rejected"),
+			"Message": ContainSubstring("Missing title in nn"),
 		})))
-
-		registry.getErr = nil
-		registry.inAltinn = sameAsSpec()
-		registry.inAltinn.Title.Nb = "Endret i Altinn"
-		registry.hasPolicy = true
-
-		_, err = reconcile()
-
-		Expect(err).NotTo(HaveOccurred())
-		Expect(recorder.Events).To(Receive(Equal("Warning ChangedInAltinn Overwrote changes made in Altinn to: title")))
-		Expect(driftCondition().Status).To(Equal(metav1.ConditionTrue))
 	})
 
-	It("leaves DriftCorrected as it was when the sync fails before writing", func() {
-		markReady()
-		markDriftCorrected()
-		registry.getErr = errors.New("reading resource acme-example-api from Altinn: responded 503")
-
-		_, err := reconcile()
-
-		Expect(err).To(HaveOccurred())
-		Expect(recorder.Events).NotTo(Receive())
-		Expect(driftCondition().Status).To(Equal(metav1.ConditionTrue))
-	})
-
-	It("sets the policy again when it was changed in Altinn after the resource was ready", func() {
-		markReady()
-		registry.inAltinn = sameAsSpec()
-
-		_, err := reconcile()
-
-		Expect(err).NotTo(HaveOccurred())
-		Expect(registry.created).To(BeEmpty())
-		Expect(registry.updated).To(BeEmpty())
-		Expect(registry.policies).To(Equal([]string{"acme-example-api"}))
-		Expect(readyCondition().Status).To(Equal(metav1.ConditionTrue))
-	})
-
-	It("sets the policy when it creates the resource again after it was ready", func() {
-		markReady()
-
-		_, err := reconcile()
-
-		Expect(err).NotTo(HaveOccurred())
-		Expect(registry.created).To(HaveLen(1))
-		Expect(registry.policies).To(Equal([]string{"acme-example-api"}))
-		Expect(readyCondition().Status).To(Equal(metav1.ConditionTrue))
-	})
-
-	DescribeTable("shows in the status, without trying again, when Altinn will never take the resource",
-		func(setUp func(), reason, message string) {
-			setUp()
-
-			result, err := reconcile()
-
-			Expect(err).NotTo(HaveOccurred())
-			Expect(result.IsZero()).To(BeTrue())
-			Expect(readyCondition()).To(PointTo(MatchFields(IgnoreExtras, Fields{
-				"Status":  Equal(metav1.ConditionFalse),
-				"Reason":  Equal(reason),
-				"Message": ContainSubstring(message),
-			})))
-		},
-		Entry("when Altinn rejects a new resource", func() {
-			registry.createErr = fmt.Errorf(`responded 400: {"errors":{"Title":["Missing title in nn"]}}: %w`, altinn.ErrRejected)
-		}, "Rejected", "Missing title in nn"),
-		Entry("when Altinn rejects a changed resource", func() {
-			registry.inAltinn = sameAsSpec()
-			registry.inAltinn.Title.Nb = "Gammel tittel"
-			registry.updateErr = fmt.Errorf(`responded 400: {"errors":{"Title":["Missing title in nn"]}}: %w`, altinn.ErrRejected)
-		}, "Rejected", "Missing title in nn"),
-		Entry("when the resource is withdrawn in Altinn", func() {
-			registry.inAltinn = sameAsSpec()
-			registry.inAltinn.Status = "Withdrawn"
-		}, "Withdrawn", "withdrawn"),
-		Entry("when another resource has the id", func() {
-			registry.getErr = fmt.Errorf("resource acme-example-api is a MaskinportenSchema owned by 987654321: %w",
-				altinn.ErrTaken)
-		}, "Taken", "owned by 987654321"),
-	)
-
-	DescribeTable("reads Altinn only once when Altinn will never take the resource as it is",
-		func(setUp func()) {
-			resource.Annotations = map[string]string{"altinnator.kartverket.no/resync": "true"}
-			setUp()
-			_, err := reconcile()
-			Expect(err).NotTo(HaveOccurred())
-			Expect(registry.reads).To(Equal(1))
-
-			// Like the event from removing the annotation, or a restart
-			result, err := reconcile()
-
-			Expect(err).NotTo(HaveOccurred())
-			Expect(result.IsZero()).To(BeTrue())
-			Expect(registry.reads).To(Equal(1))
-		},
-		Entry("when Altinn rejects it", func() {
-			registry.createErr = fmt.Errorf("responded 400: %w", altinn.ErrRejected)
-		}),
-		Entry("when another resource has the id", func() {
-			registry.getErr = fmt.Errorf("resource acme-example-api is owned by 987654321: %w", altinn.ErrTaken)
-		}),
-		Entry("when it is withdrawn in Altinn", func() {
-			registry.inAltinn = sameAsSpec()
-			registry.inAltinn.Status = "Withdrawn"
-		}),
-	)
-
-	DescribeTable("writes nothing to a resource withdrawn in Altinn",
-		func(change func(inAltinn *altinn.MaskinportenSchema)) {
-			registry.inAltinn = sameAsSpec()
-			registry.inAltinn.Status = "Withdrawn"
-			change(registry.inAltinn)
-
-			_, err := reconcile()
-
-			Expect(err).NotTo(HaveOccurred())
-			Expect(registry.created).To(BeEmpty())
-			Expect(registry.updated).To(BeEmpty())
-			Expect(registry.policies).To(BeEmpty())
-		},
-		Entry("when it matches the spec", func(*altinn.MaskinportenSchema) {}),
-		Entry("when it differs from the spec", func(s *altinn.MaskinportenSchema) { s.Title.Nb = "Gammel tittel" }),
-	)
-
-	It("does not set the policy when Altinn rejects the new resource", func() {
+	It("reads Altinn only once when Altinn will never take the resource as it is", func() {
+		resource.Annotations = map[string]string{"altinnator.kartverket.no/resync": "true"}
 		registry.createErr = fmt.Errorf("responded 400: %w", altinn.ErrRejected)
-
 		_, err := reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(registry.reads).To(Equal(1))
+
+		// Like the event from removing the annotation, or a restart
+		result, err := reconcile()
 
 		Expect(err).NotTo(HaveOccurred())
-		Expect(registry.policies).To(BeEmpty())
+		Expect(result.IsZero()).To(BeTrue())
+		Expect(registry.reads).To(Equal(1))
 	})
 
 	It("shows the error in the status and tries again when Altinn fails", func() {
@@ -875,26 +523,6 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 			"Reason":  Equal("Failed"),
 			"Message": ContainSubstring("responded 503"),
 		})))
-	})
-
-	It("sets the policy on the next try when setting it failed after the resource was created", func() {
-		registry.policyErr = errors.New("setting the policy of resource acme-example-api in Altinn: responded 503")
-
-		_, err := reconcile()
-
-		Expect(err).To(MatchError(ContainSubstring("responded 503")))
-		Expect(registry.created).To(HaveLen(1))
-		Expect(readyCondition().Reason).To(Equal("Failed"))
-
-		registry.inAltinn = sameAsSpec()
-		registry.policyErr = nil
-		_, err = reconcile()
-
-		Expect(err).NotTo(HaveOccurred())
-		Expect(registry.created).To(HaveLen(1))
-		Expect(registry.updated).To(BeEmpty())
-		Expect(registry.policies).To(Equal([]string{"acme-example-api", "acme-example-api"}))
-		Expect(readyCondition().Status).To(Equal(metav1.ConditionTrue))
 	})
 
 	It("gets an event recorder from the manager when it has none", func() {

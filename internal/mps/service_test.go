@@ -134,6 +134,11 @@ var _ = Describe("Service", func() {
 			registry.inAltinn.Status = "Withdrawn"
 			registry.hasPolicy = false
 		}, mps.ErrWithdrawn, mps.Result{}, nil),
+		Entry("a resource withdrawn in Altinn that otherwise matches", func() {
+			matching()
+			registry.inAltinn.Status = "Withdrawn"
+			registry.hasPolicy = false
+		}, mps.ErrWithdrawn, mps.Result{}, nil),
 		Entry("creating", func() { registry.createErr = altinn.ErrRejected },
 			altinn.ErrRejected, mps.Result{}, []string{create}),
 		Entry("updating", func() {
