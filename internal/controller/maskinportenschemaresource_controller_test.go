@@ -8,6 +8,7 @@ import (
 
 	altinnatorv1alpha1 "github.com/kartverket/altinnator/api/v1alpha1"
 	"github.com/kartverket/altinnator/internal/controller"
+	"github.com/kartverket/altinnator/internal/mps"
 	"github.com/kartverket/altinnator/pkg/altinn"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -157,7 +158,7 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 				Build()
 		}
 		reconciler := &controller.MaskinportenSchemaResourceReconciler{
-			Client: kubeClient, Registry: registry, Recorder: recorder,
+			Client: kubeClient, Altinn: mps.NewService(registry), Recorder: recorder,
 		}
 		return reconciler.Reconcile(context.Background(), ctrl.Request{NamespacedName: key})
 	}
@@ -906,7 +907,9 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 			Controller: config.Controller{SkipNameValidation: &skipNameValidation},
 		})
 		Expect(err).NotTo(HaveOccurred())
-		reconciler := &controller.MaskinportenSchemaResourceReconciler{Client: mgr.GetClient(), Registry: registry}
+		reconciler := &controller.MaskinportenSchemaResourceReconciler{
+			Client: mgr.GetClient(), Altinn: mps.NewService(registry),
+		}
 
 		Expect(reconciler.SetupWithManager(mgr)).To(Succeed())
 
@@ -917,8 +920,8 @@ var _ = Describe("MaskinportenSchemaResourceReconciler", func() {
 		scheme := runtime.NewScheme()
 		Expect(altinnatorv1alpha1.AddToScheme(scheme)).To(Succeed())
 		reconciler := &controller.MaskinportenSchemaResourceReconciler{
-			Client:   fake.NewClientBuilder().WithScheme(scheme).Build(),
-			Registry: registry,
+			Client: fake.NewClientBuilder().WithScheme(scheme).Build(),
+			Altinn: mps.NewService(registry),
 		}
 
 		_, err := reconciler.Reconcile(context.Background(), ctrl.Request{NamespacedName: key})
